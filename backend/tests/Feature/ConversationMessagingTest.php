@@ -20,8 +20,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_buyer_can_start_a_private_conversation_and_seller_can_read_it(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
 
         $response = $this->actingAs($buyer)->postJson('/api/auth/conversations', [
@@ -75,8 +75,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_repeat_contact_reuses_the_listing_conversation(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
 
         $first = $this->actingAs($buyer)->postJson('/api/auth/conversations', [
@@ -96,8 +96,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_messages_block_requests_for_secrets_and_exposed_one_time_codes(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = Conversation::query()->create([
             'listing_id' => $listing->id,
@@ -120,8 +120,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_participants_can_block_and_unblock_messaging_and_blocked_users_cannot_purchase(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversationId = $this->actingAs($buyer)->postJson('/api/auth/conversations', [
             'listing_id' => $listing->id,
@@ -159,15 +159,15 @@ class ConversationMessagingTest extends TestCase
 
     public function test_messaging_requires_an_active_participant_and_an_available_other_users_listing(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = Conversation::query()->create([
             'listing_id' => $listing->id,
             'buyer_id' => $buyer->id,
             'seller_id' => $seller->id,
         ]);
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->verified()->create();
 
         $this->postJson('/api/auth/conversations', [
             'listing_id' => $listing->id,
@@ -204,8 +204,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_conversation_messages_are_cursor_paginated(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = Conversation::query()->create([
             'listing_id' => $listing->id,
@@ -237,8 +237,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_older_unread_messages_are_marked_read_with_one_bulk_update(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = Conversation::query()->create([
             'listing_id' => $listing->id,
@@ -282,8 +282,8 @@ class ConversationMessagingTest extends TestCase
 
     public function test_inbox_conversations_are_cursor_paginated(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
 
         for ($index = 1; $index <= 31; $index++) {
             $listing = $this->createListing($seller);

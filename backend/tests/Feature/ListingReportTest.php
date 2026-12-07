@@ -65,12 +65,18 @@ class ListingReportTest extends TestCase
             'transaction_id' => $transaction->id,
             'reason' => 'Safety concern',
             'description' => 'The seller behaved inappropriately during our campus meetup.',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('transaction_id');
+
+        $this->actingAs($reporter)->postJson('/api/auth/reports', [
+            'reported_user_id' => $seller->id,
+            'reason' => 'Safety concern',
+            'description' => 'The seller behaved inappropriately during our campus meetup.',
         ])->assertCreated()->assertJsonPath('report.reported_user_id', $seller->id);
 
         $this->getJson('/api/auth/reports')
             ->assertOk()
-            ->assertJsonPath('data.0.reported_user.id', $seller->id)
-            ->assertJsonPath('data.0.transaction_id', $transaction->id);
+            ->assertJsonPath('data.0.reported_user.id', $seller->id);
 
         $this->actingAs($seller)->getJson('/api/auth/reports')->assertJsonCount(0, 'data');
     }

@@ -21,8 +21,8 @@ class NotificationCenterTest extends TestCase
 
     public function test_students_can_page_and_manage_only_their_own_notifications(): void
     {
-        $user = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $user = User::factory()->verified()->create();
+        $otherUser = User::factory()->verified()->create();
         $notifications = [];
 
         for ($index = 1; $index <= 31; $index++) {
@@ -85,8 +85,8 @@ class NotificationCenterTest extends TestCase
 
     public function test_incoming_messages_and_transaction_updates_create_actionable_notifications(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
         $listing = Listing::query()->create([
             'seller_id' => $seller->id,
@@ -145,9 +145,9 @@ class NotificationCenterTest extends TestCase
 
     public function test_navigation_summary_returns_compact_counts_for_the_signed_in_student(): void
     {
-        $user = User::factory()->create();
-        $seller = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $user = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
+        $otherUser = User::factory()->verified()->create();
         $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
         $listing = Listing::query()->create([
             'seller_id' => $seller->id,

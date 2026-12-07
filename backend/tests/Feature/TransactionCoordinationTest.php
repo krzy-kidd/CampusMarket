@@ -23,9 +23,9 @@ class TransactionCoordinationTest extends TestCase
     public function test_buyer_can_request_a_fixed_price_purchase_once_per_active_listing(): void
     {
         Notification::fake();
-        $buyer = User::factory()->create();
-        $otherBuyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $otherBuyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
 
@@ -36,6 +36,7 @@ class TransactionCoordinationTest extends TestCase
             ->assertJsonPath('transaction.current_user_role', 'buyer');
 
         $transactionId = $response->json('transaction.id');
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($seller, TransactionUpdateEmail::class);
         Notification::assertNotSentTo($buyer, TransactionUpdateEmail::class);
         $this->assertDatabaseHas('listings', [
@@ -64,8 +65,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_transaction_index_includes_count_of_active_transactions(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $activeListing = $this->createListing($seller);
         $activeConversation = $this->createConversation($buyer, $seller, $activeListing);
         $this->startTransaction($buyer, $activeConversation);
@@ -98,8 +99,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_completed_transaction_can_be_hidden_from_only_the_requesting_participants_history(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -144,15 +145,15 @@ class TransactionCoordinationTest extends TestCase
             ->assertConflict()
             ->assertJsonPath('message', 'Only completed transactions can be removed from your history.');
 
-        $otherUser = User::factory()->create();
+        $otherUser = User::factory()->verified()->create();
         $this->actingAs($otherUser)->postJson('/api/auth/transactions/'.$transactionId.'/hide-from-history')
             ->assertNotFound();
     }
 
     public function test_buyer_can_start_a_new_purchase_request_after_cancellation(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $firstTransactionId = $this->startTransaction($buyer, $conversation);
@@ -184,8 +185,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_buyer_can_start_a_purchase_directly_from_a_listing(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
 
         $this->actingAs($seller)
@@ -215,8 +216,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_a_participant_can_decline_a_cancellation_request(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -242,8 +243,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_both_participants_must_confirm_the_same_future_meetup_before_handoff(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -277,8 +278,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_participants_can_choose_an_active_campus_meetup_location(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -311,8 +312,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_inactive_campus_meetup_locations_cannot_be_selected(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -328,8 +329,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_changing_meetup_details_clears_the_other_participants_old_confirmation(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -354,8 +355,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_either_participant_can_request_a_reschedule_and_both_must_reconfirm_it(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -416,8 +417,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_both_participants_must_confirm_completion_and_cancellation_releases_the_listing(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);
@@ -488,7 +489,7 @@ class TransactionCoordinationTest extends TestCase
         $this->getJson('/api/listings/'.$listing->id)
             ->assertOk()
             ->assertJsonPath('listing.listing_status', 'sold');
-        $otherBuyer = User::factory()->create();
+        $otherBuyer = User::factory()->verified()->create();
         $this->actingAs($otherBuyer)->postJson('/api/auth/listings/'.$listing->id.'/purchase')
             ->assertConflict();
 
@@ -540,9 +541,9 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_only_active_participants_can_manage_transactions_and_meetups_must_be_future(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
+        $otherUser = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
 
@@ -565,8 +566,8 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_changing_the_payment_method_requires_the_other_participant_to_confirm_again(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $conversation = $this->createConversation($buyer, $seller, $listing);
         $transactionId = $this->startTransaction($buyer, $conversation);

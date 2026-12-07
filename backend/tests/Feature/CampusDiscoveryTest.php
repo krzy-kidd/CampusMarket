@@ -12,9 +12,9 @@ class CampusDiscoveryTest extends TestCase
 {
     public function test_students_can_save_and_remove_listing_favorites(): void
     {
-        $seller = User::factory()->create();
-        $student = User::factory()->create();
-        $otherStudent = User::factory()->create();
+        $seller = User::factory()->verified()->create();
+        $student = User::factory()->verified()->create();
+        $otherStudent = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
 
         $this->actingAs($student)->postJson('/api/auth/favorites/'.$listing->id)
@@ -43,7 +43,7 @@ class CampusDiscoveryTest extends TestCase
 
     public function test_students_can_save_apply_and_delete_their_searches(): void
     {
-        $student = User::factory()->create();
+        $student = User::factory()->verified()->create();
         $category = Category::query()->create(['category_name' => 'Saved search textbooks']);
         $subcategory = Subcategory::query()->create([
             'category_id' => $category->id,
@@ -70,7 +70,7 @@ class CampusDiscoveryTest extends TestCase
             'category_id' => $category->id,
         ])->assertConflict();
 
-        $otherStudent = User::factory()->create();
+        $otherStudent = User::factory()->verified()->create();
         $this->actingAs($otherStudent)->deleteJson('/api/auth/saved-searches/'.$savedSearch['id'])
             ->assertNotFound();
 
@@ -86,7 +86,7 @@ class CampusDiscoveryTest extends TestCase
 
     public function test_marketplace_surfaces_popular_categories_and_active_campus_spots(): void
     {
-        $seller = User::factory()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
 
         $this->getJson('/api/categories')

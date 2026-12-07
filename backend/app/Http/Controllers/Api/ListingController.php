@@ -496,17 +496,40 @@ class ListingController extends Controller
                 ]);
             }
 
-            $extension = match ($imageInfo['mime'] ?? null) {
-                'image/jpeg' => 'jpg',
-                'image/png' => 'png',
-                'image/webp' => 'webp',
-                default => throw ValidationException::withMessages([
-                    'images' => ['Each photo must be a supported JPEG, PNG, or WebP image.'],
-                ]),
+            $source = match ($imageInfo['mime'] ?? null) {
+                'image/jpeg' => @imagecreatefromjpeg($file->getPathname()),
+                'image/png' => @imagecreatefrompng($file->getPathname()),
+                'image/webp' => function_exists('imagecreatefromwebp')
+                    ? @imagecreatefromwebp($file->getPathname())
+                    : false,
+                default => false,
             };
+            if ($source === false) {
+                throw ValidationException::withMessages([
+                    'images' => ['Each photo must be a supported JPEG, PNG, or WebP image.'],
+                ]);
+            }
+
+            // Re-encode as JPEG: strips metadata and normalizes every upload to one format.
+            $width = imagesx($source);
+            $height = imagesy($source);
+            $jpeg = imagecreatetruecolor($width, $height);
+            imagefill($jpeg, 0, 0, imagecolorallocate($jpeg, 255, 255, 255));
+            imagecopy($jpeg, $source, 0, 0, 0, 0, $width, $height);
+            imagedestroy($source);
+            ob_start();
+            $encoded = imagejpeg($jpeg, null, 85);
+            $contents = ob_get_clean();
+            imagedestroy($jpeg);
+            if (! $encoded || ! is_string($contents) || $contents === '') {
+                throw ValidationException::withMessages([
+                    'images' => ['Each photo could not be processed. Try a different image.'],
+                ]);
+            }
+
             $directory = 'listings/'.$listing->seller_id.'/'.$listing->id;
-            $path = $file->storePubliclyAs($directory, Str::uuid().'.'.$extension, $this->imageDisk());
-            if (! is_string($path) || $path === '') {
+            $path = $directory.'/'.Str::uuid().'.jpg';
+            if (! Storage::disk($this->imageDisk())->put($path, $contents, ['visibility' => 'public'])) {
                 throw new RuntimeException('Failed to store a marketplace listing image.');
             }
 

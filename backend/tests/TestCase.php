@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable as UserContract;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\UsesMySqlSchema;
 
 abstract class TestCase extends BaseTestCase
@@ -18,6 +19,20 @@ abstract class TestCase extends BaseTestCase
         parent::actingAs($user, $guard);
 
         return $this;
+    }
+
+    /**
+     * Execute pending DB::afterCommit callbacks, which cannot run while the test
+     * transaction is open, so notification assertions can observe them.
+     */
+    protected function runAfterCommitCallbacks(): void
+    {
+        $connection = DB::connection();
+        app('db.transactions')->commit(
+            $connection->getName(),
+            $connection->transactionLevel(),
+            0,
+        );
     }
 
     protected function createCompletedTransaction(Listing $listing, User $buyer, User $seller): Transaction

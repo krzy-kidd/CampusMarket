@@ -21,6 +21,7 @@ class TransactionReviewTest extends TestCase
     public function test_both_participants_can_review_a_completed_transaction_once(): void
     {
         [$buyer, $seller, , $transactionId] = $this->completeTransaction();
+        $this->runAfterCommitCallbacks();
         Notification::fake();
         $publicListing = $this->createAvailableListing($seller);
 
@@ -35,6 +36,7 @@ class TransactionReviewTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('transaction.reviews.0.rating', 5)
             ->assertJsonPath('transaction.reviews.0.comment', 'Great communication and smooth meetup.');
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($seller, TransactionUpdateEmail::class);
         Notification::assertNotSentTo($buyer, TransactionUpdateEmail::class);
         $this->assertDatabaseHas('notifications', [
@@ -74,9 +76,9 @@ class TransactionReviewTest extends TestCase
 
     public function test_reviews_are_only_allowed_for_completed_transactions_and_participants(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
+        $otherUser = User::factory()->verified()->create();
         [$conversation, $transactionId] = $this->startTransaction($buyer, $seller);
 
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/reviews', [
@@ -114,8 +116,8 @@ class TransactionReviewTest extends TestCase
 
     private function completeTransaction(?User $buyer = null, ?User $seller = null): array
     {
-        $buyer ??= User::factory()->create();
-        $seller ??= User::factory()->create();
+        $buyer ??= User::factory()->verified()->create();
+        $seller ??= User::factory()->verified()->create();
         [$conversation, $transactionId, $listing] = $this->startTransaction($buyer, $seller);
 
         $meetup = [

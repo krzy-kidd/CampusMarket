@@ -42,6 +42,6 @@ class AdminAuthenticationTest extends TestCase
             ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
             ->assertHeaderMissing('Strict-Transport-Security');
 
-        $this->get('/')->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get('/')->assertRedirect()->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 }

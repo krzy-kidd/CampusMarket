@@ -2,7 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Models\AcademicYear;
 use App\Models\User;
+use App\Models\Verification;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -43,5 +45,29 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * Give the student an approved COR for the current academic year.
+     */
+    public function verified(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            $academicYear = AcademicYear::query()->firstWhere('is_current', true)
+                ?? AcademicYear::query()->create([
+                    'academic_year' => '2026-2027',
+                    'start_date' => '2026-08-01',
+                    'end_date' => '2027-07-31',
+                    'is_current' => true,
+                ]);
+            Verification::query()->create([
+                'user_id' => $user->id,
+                'academic_year_id' => $academicYear->id,
+                'cor_file_path' => 'cor/'.$user->id.'/document.pdf',
+                'submission_status' => 'approved',
+                'submitted_at' => now(),
+                'reviewed_at' => now(),
+            ]);
+        });
     }
 }

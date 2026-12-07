@@ -30,10 +30,11 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_buyer_can_accept_or_decline_a_seller_unlock_request(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
+        $this->runAfterCommitCallbacks();
         Notification::fake();
 
         PlatformSetting::query()
@@ -43,6 +44,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/unlock-request')
             ->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'meetup_arranged');
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($buyer, TransactionUpdateEmail::class);
         Notification::assertNotSentTo($seller, TransactionUpdateEmail::class);
         $conversation = Conversation::query()->where('transaction_id', $transactionId)->firstOrFail();
@@ -69,6 +71,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'cancelled')
             ->assertJsonPath('transaction.buyer_unlock_response_deadline', null);
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($seller, TransactionUpdateEmail::class);
         $cancelledTransaction = Transaction::query()->findOrFail($transactionId);
         $this->assertNotNull($cancelledTransaction->cancelled_at);
@@ -85,8 +88,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_unanswered_unlock_requests_expire_and_release_the_listing(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/unlock-request')->assertOk();
@@ -125,8 +128,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_late_buyer_response_applies_expiry_without_waiting_for_the_scheduler(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/unlock-request')->assertOk();
@@ -153,8 +156,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_unanswered_cancellation_requests_expire_and_cancel_the_transaction(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->createArrangedTransaction($buyer, $seller, $listing);
 
@@ -206,8 +209,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_late_cancellation_response_applies_expiry_without_waiting_for_the_scheduler(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->createArrangedTransaction($buyer, $seller, $listing);
 
@@ -233,8 +236,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_seller_must_use_unlock_request_instead_of_cancelling_an_arranged_meetup(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
 
@@ -252,8 +255,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
     {
         $campusNow = Carbon::parse('2026-12-04 10:00:00', config('campus.meetup_timezone'));
         $this->travelTo($campusNow);
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing, [
             'meetup_date' => $campusNow->copy()->addDay()->toDateString(),
@@ -307,20 +310,21 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_participant_can_dispute_and_sub_admin_can_resume_the_transaction(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
-        $adminUser = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
+        $adminUser = User::factory()->verified()->create();
         $admin = Admin::query()->create([
             'user_id' => $adminUser->id,
             'role' => 'verification_admin',
             'account_status' => 'active',
         ]);
         $admin = $admin->user;
-        $unrelatedStudent = User::factory()->create();
+        $unrelatedStudent = User::factory()->verified()->create();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
         $this->markMeetupRemindersSent($transactionId);
         Storage::fake('local');
+        $this->runAfterCommitCallbacks();
         Notification::fake();
 
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/dispute', [
@@ -344,6 +348,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
         $this->assertNull($disputedTransaction->buyer_unlock_response_deadline);
         $this->assertNull($disputedTransaction->meetup_reminder_24h_sent_at);
         $this->assertNull($disputedTransaction->meetup_reminder_2h_sent_at);
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($admin, AdminAlertEmail::class);
         Notification::assertSentTo($seller, TransactionUpdateEmail::class);
         Notification::assertNotSentTo($buyer, TransactionUpdateEmail::class);
@@ -371,6 +376,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
             'transaction_resolution' => 'resume',
             'resolution_notes' => 'The participants can continue the meetup arrangement.',
         ])->assertOk()->assertJsonPath('report.report_status', 'resolved');
+        $this->runAfterCommitCallbacks();
         Notification::assertSentTo($buyer, TransactionUpdateEmail::class);
 
         $this->assertDatabaseHas('transactions', [
@@ -396,8 +402,8 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     public function test_super_admin_can_cancel_a_disputed_transaction_and_release_its_listing(): void
     {
-        $buyer = User::factory()->create();
-        $seller = User::factory()->create();
+        $buyer = User::factory()->verified()->create();
+        $seller = User::factory()->verified()->create();
         $admin = $this->createSuperAdmin();
         $listing = $this->createListing($seller);
         $transactionId = $this->arrangeTransaction($buyer, $seller, $listing);
@@ -521,7 +527,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
     private function createSuperAdmin(): User
     {
-        $user = User::factory()->create();
+        $user = User::factory()->verified()->create();
         Admin::query()->create([
             'user_id' => $user->id,
             'role' => 'super_admin',

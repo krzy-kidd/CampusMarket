@@ -606,7 +606,9 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($admin)->deleteJson('/api/auth/admin/students/'.$student->id)
             ->assertConflict();
-        $student->update(['account_status' => 'deactivated']);
+        $this->patchJson('/api/auth/admin/students/'.$student->id, [
+            'account_status' => 'deactivated',
+        ])->assertOk();
         $this->deleteJson('/api/auth/admin/students/'.$admin->id)->assertConflict();
 
         $this->deleteJson('/api/auth/admin/students/'.$student->id)
