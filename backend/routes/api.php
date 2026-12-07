@@ -1,20 +1,39 @@
 <?php
 
+use App\Http\Controllers\Api\AcademicCatalogController;
+use App\Http\Controllers\Api\AdminCatalogController;
 use App\Http\Controllers\Api\AdminDashboardController;
+use App\Http\Controllers\Api\AdminListingModerationController;
+use App\Http\Controllers\Api\AdminManagementController;
+use App\Http\Controllers\Api\AdminPlatformController;
+use App\Http\Controllers\Api\AdminReportController;
+use App\Http\Controllers\Api\AdminReviewController;
+use App\Http\Controllers\Api\AdminStudentController;
 use App\Http\Controllers\Api\AdminVerificationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConversationController;
+use App\Http\Controllers\Api\DiscoveryController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\NavigationSummaryController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\ProfilePhotoController;
+use App\Http\Controllers\Api\PublicUserController;
 use App\Http\Controllers\Api\ReportController;
-use App\Http\Controllers\Api\TransactionController;
+use App\Http\Controllers\Api\TransactionCancellationController;
+use App\Http\Controllers\Api\TransactionDisputeController;
+use App\Http\Controllers\Api\TransactionProgressController;
+use App\Http\Controllers\Api\TransactionPurchaseController;
+use App\Http\Controllers\Api\TransactionReadController;
+use App\Http\Controllers\Api\TransactionReviewController;
 use App\Http\Controllers\Api\VerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
+Route::get('/academic-catalog', AcademicCatalogController::class)->name('academic-catalog');
+Route::get('/users/{user}', [PublicUserController::class, 'show'])->whereNumber('user');
 Route::get('/categories', [ListingController::class, 'categories']);
+Route::get('/campus-locations', [ListingController::class, 'campusLocations']);
 Route::get('/listings', [ListingController::class, 'index']);
 Route::get('/listings/{listing}', [ListingController::class, 'show'])->whereNumber('listing');
 
@@ -31,16 +50,35 @@ Route::prefix('auth')->group(function () {
             ->middleware('throttle:3,1');
         Route::post('/email/verify-code', [AuthController::class, 'verifyEmailCode'])
             ->middleware('throttle:10,1');
+        Route::post('/profile/photo', [ProfilePhotoController::class, 'update'])
+            ->middleware('throttle:10,1');
+        Route::delete('/profile/photo', [ProfilePhotoController::class, 'destroy'])
+            ->middleware('throttle:10,1');
 
         Route::middleware('student.account')->group(function () {
             Route::get('/navigation-summary', NavigationSummaryController::class);
+            Route::get('/campus-meetup-locations', [ListingController::class, 'campusLocations']);
             Route::get('/verification/status', [VerificationController::class, 'status']);
             Route::get('/verification/history', [VerificationController::class, 'history']);
             Route::get('/listings', [ListingController::class, 'mine']);
+            Route::get('/favorites', [DiscoveryController::class, 'favorites']);
+            Route::get('/recommendations', [DiscoveryController::class, 'recommendations']);
+            Route::post('/favorites/{listing}', [DiscoveryController::class, 'addFavorite'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
+            Route::delete('/favorites/{listing}', [DiscoveryController::class, 'removeFavorite'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
+            Route::get('/saved-searches', [DiscoveryController::class, 'savedSearches']);
+            Route::post('/saved-searches', [DiscoveryController::class, 'storeSavedSearch'])
+                ->middleware('throttle:10,1');
+            Route::delete('/saved-searches/{savedSearch}', [DiscoveryController::class, 'deleteSavedSearch'])
+                ->whereNumber('savedSearch');
             Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:5,1');
+            Route::get('/reports', [ReportController::class, 'index']);
             Route::get('/listings/{listing}', [ListingController::class, 'mineShow'])->whereNumber('listing');
             Route::post('/listings', [ListingController::class, 'store'])->middleware('throttle:10,1');
-            Route::post('/listings/{listing}/purchase', [TransactionController::class, 'purchaseListing'])
+            Route::post('/listings/{listing}/purchase', [TransactionPurchaseController::class, 'purchaseListing'])
                 ->whereNumber('listing')
                 ->middleware('throttle:10,1');
             Route::patch('/listings/{listing}', [ListingController::class, 'update'])->whereNumber('listing');
@@ -58,41 +96,55 @@ Route::prefix('auth')->group(function () {
                 ->middleware('throttle:30,1');
             Route::post('/conversations', [ConversationController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->whereNumber('conversation');
-            Route::post('/conversations/{conversation}/transactions', [TransactionController::class, 'createFromConversation'])
+            Route::post('/conversations/{conversation}/transactions', [TransactionPurchaseController::class, 'createFromConversation'])
                 ->whereNumber('conversation')
                 ->middleware('throttle:10,1');
             Route::get('/conversations/{conversation}/messages', [ConversationController::class, 'olderMessages'])
                 ->whereNumber('conversation');
+            Route::post('/conversations/{conversation}/block', [ConversationController::class, 'block'])
+                ->whereNumber('conversation')
+                ->middleware('throttle:10,1');
+            Route::delete('/conversations/{conversation}/block', [ConversationController::class, 'unblock'])
+                ->whereNumber('conversation')
+                ->middleware('throttle:10,1');
             Route::post('/conversations/{conversation}/messages', [ConversationController::class, 'send'])
                 ->whereNumber('conversation')
                 ->middleware('throttle:30,1');
-            Route::get('/transactions', [TransactionController::class, 'index']);
-            Route::get('/transactions/{transaction}', [TransactionController::class, 'show'])->whereNumber('transaction');
-            Route::post('/transactions/{transaction}/hide-from-history', [TransactionController::class, 'hideFromHistory'])
+            Route::get('/transactions', [TransactionReadController::class, 'index']);
+            Route::get('/transactions/{transaction}', [TransactionReadController::class, 'show'])->whereNumber('transaction');
+            Route::post('/transactions/{transaction}/hide-from-history', [TransactionReadController::class, 'hideFromHistory'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
-            Route::post('/transactions/{transaction}/reviews', [TransactionController::class, 'submitReview'])
+            Route::post('/transactions/{transaction}/reviews', [TransactionReviewController::class, 'submitReview'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
-            Route::post('/transactions/{transaction}/meetup', [TransactionController::class, 'proposeMeetup'])
+            Route::post('/transactions/{transaction}/meetup', [TransactionProgressController::class, 'proposeMeetup'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:20,1');
-            Route::post('/transactions/{transaction}/complete', [TransactionController::class, 'confirmCompletion'])
+            Route::post('/transactions/{transaction}/complete', [TransactionProgressController::class, 'confirmCompletion'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:20,1');
-            Route::post('/transactions/{transaction}/unlock-request', [TransactionController::class, 'requestUnlock'])
+            Route::post('/transactions/{transaction}/payment-method', [TransactionProgressController::class, 'confirmPaymentMethod'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
-            Route::post('/transactions/{transaction}/unlock-response', [TransactionController::class, 'respondToUnlock'])
+            Route::post('/transactions/{transaction}/payment-confirmation', [TransactionProgressController::class, 'confirmPayment'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
-            Route::post('/transactions/{transaction}/dispute', [TransactionController::class, 'dispute'])
+            Route::post('/transactions/{transaction}/unlock-request', [TransactionCancellationController::class, 'requestUnlock'])
+                ->whereNumber('transaction')
+                ->middleware('throttle:10,1');
+            Route::post('/transactions/{transaction}/unlock-response', [TransactionCancellationController::class, 'respondToUnlock'])
+                ->whereNumber('transaction')
+                ->middleware('throttle:10,1');
+            Route::post('/transactions/{transaction}/dispute', [TransactionDisputeController::class, 'dispute'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:5,1');
-            Route::post('/transactions/{transaction}/cancel', [TransactionController::class, 'cancel'])
+            Route::get('/transactions/{transaction}/dispute/evidence', [TransactionDisputeController::class, 'disputeEvidence'])
+                ->whereNumber('transaction');
+            Route::post('/transactions/{transaction}/cancel', [TransactionCancellationController::class, 'cancel'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
-            Route::post('/transactions/{transaction}/cancel-response', [TransactionController::class, 'respondToCancellation'])
+            Route::post('/transactions/{transaction}/cancel-response', [TransactionCancellationController::class, 'respondToCancellation'])
                 ->whereNumber('transaction')
                 ->middleware('throttle:10,1');
             Route::post('/verification/cor', [VerificationController::class, 'submit'])
@@ -100,6 +152,7 @@ Route::prefix('auth')->group(function () {
         });
         Route::get('/verification-attempts/{attempt}/file', [VerificationController::class, 'file'])
             ->whereNumber('attempt');
+        Route::get('/reports/{report}/evidence', [ReportController::class, 'evidence'])->whereNumber('report');
 
         Route::prefix('admin')
             ->middleware('verification.admin')
@@ -109,44 +162,66 @@ Route::prefix('auth')->group(function () {
                 Route::post('/verifications/{verification}/attempts/{attempt}/review', [AdminVerificationController::class, 'review'])
                     ->whereNumber(['verification', 'attempt']);
 
+                Route::get('/reports', [AdminReportController::class, 'reports']);
+                Route::get('/reports/{report}/evidence', [ReportController::class, 'adminEvidence'])->whereNumber('report');
+                Route::patch('/reports/{report}', [AdminReportController::class, 'updateReport'])
+                    ->whereNumber('report');
+                Route::get('/disputes', [AdminReportController::class, 'disputes']);
+                Route::get('/reviews', [AdminReviewController::class, 'reviews']);
+                Route::patch('/reviews/{review}', [AdminReviewController::class, 'moderateReview'])
+                    ->whereNumber('review');
+                Route::get('/reviews/{review}/history', [AdminReviewController::class, 'reviewModerationHistory'])
+                    ->whereNumber('review');
+                Route::get('/listings', [AdminListingModerationController::class, 'listings']);
+                Route::patch('/listings/{listing}/archive', [AdminListingModerationController::class, 'archiveListing'])
+                    ->whereNumber('listing');
+                Route::patch('/reports/{report}/delete-listing-content', [AdminReportController::class, 'deleteReportedListingContent'])
+                    ->whereNumber('report');
+                Route::patch('/listings/{listing}/restore', [AdminListingModerationController::class, 'restoreListing'])
+                    ->whereNumber('listing');
+
                 Route::middleware('super.admin')->group(function () {
-                    Route::get('/academic-years', [AdminDashboardController::class, 'academicYears']);
-                    Route::post('/academic-years', [AdminDashboardController::class, 'storeAcademicYear']);
-                    Route::patch('/academic-years/{academicYear}', [AdminDashboardController::class, 'updateAcademicYear'])
+                    Route::get('/campus-locations', [AdminPlatformController::class, 'campusLocations']);
+                    Route::post('/campus-locations', [AdminPlatformController::class, 'storeCampusLocation'])
+                        ->middleware('throttle:10,1');
+                    Route::patch('/campus-locations/{location}', [AdminPlatformController::class, 'updateCampusLocation'])
+                        ->whereNumber('location');
+
+                    Route::get('/academic-years', [AdminCatalogController::class, 'academicYears']);
+                    Route::post('/academic-years', [AdminCatalogController::class, 'storeAcademicYear']);
+                    Route::patch('/academic-years/{academicYear}', [AdminCatalogController::class, 'updateAcademicYear'])
                         ->whereNumber('academicYear');
-                    Route::delete('/academic-years/{academicYear}', [AdminDashboardController::class, 'destroyAcademicYear'])
+                    Route::delete('/academic-years/{academicYear}', [AdminCatalogController::class, 'destroyAcademicYear'])
                         ->whereNumber('academicYear');
 
-                    Route::get('/categories', [AdminDashboardController::class, 'categories']);
-                    Route::post('/categories', [AdminDashboardController::class, 'storeCategory']);
-                    Route::patch('/categories/{category}', [AdminDashboardController::class, 'updateCategory'])
+                    Route::get('/categories', [AdminCatalogController::class, 'categories']);
+                    Route::get('/subcategories', [AdminCatalogController::class, 'subcategories']);
+                    Route::post('/categories', [AdminCatalogController::class, 'storeCategory']);
+                    Route::patch('/categories/{category}', [AdminCatalogController::class, 'updateCategory'])
                         ->whereNumber('category');
-                    Route::delete('/categories/{category}', [AdminDashboardController::class, 'destroyCategory'])
+                    Route::delete('/categories/{category}', [AdminCatalogController::class, 'destroyCategory'])
                         ->whereNumber('category');
+                    Route::post('/subcategories', [AdminCatalogController::class, 'storeSubcategory']);
+                    Route::patch('/subcategories/{subcategory}', [AdminCatalogController::class, 'updateSubcategory'])
+                        ->whereNumber('subcategory');
+                    Route::delete('/subcategories/{subcategory}', [AdminCatalogController::class, 'destroySubcategory'])
+                        ->whereNumber('subcategory');
 
-                    Route::get('/students', [AdminDashboardController::class, 'students']);
-                    Route::patch('/students/{user}', [AdminDashboardController::class, 'updateStudent'])
+                    Route::get('/students', [AdminStudentController::class, 'students']);
+                    Route::patch('/students/{user}', [AdminStudentController::class, 'updateStudent'])
                         ->whereNumber('user');
-                    Route::delete('/students/{user}', [AdminDashboardController::class, 'destroyStudent'])
+                    Route::delete('/students/{user}', [AdminStudentController::class, 'destroyStudent'])
                         ->whereNumber('user');
 
-                    Route::get('/admins', [AdminDashboardController::class, 'admins']);
-                    Route::post('/admins', [AdminDashboardController::class, 'storeAdmin']);
-                    Route::patch('/admins/{admin}', [AdminDashboardController::class, 'updateAdmin'])
+                    Route::get('/admins', [AdminManagementController::class, 'admins']);
+                    Route::post('/admins', [AdminManagementController::class, 'storeAdmin']);
+                    Route::patch('/admins/{admin}', [AdminManagementController::class, 'updateAdmin'])
                         ->whereNumber('admin');
 
-                    Route::get('/reports', [AdminDashboardController::class, 'reports']);
-                    Route::patch('/reports/{report}', [AdminDashboardController::class, 'updateReport'])
-                        ->whereNumber('report');
+                    Route::get('/platform-settings', [AdminPlatformController::class, 'platformSettings']);
+                    Route::patch('/platform-settings', [AdminPlatformController::class, 'updatePlatformSettings']);
 
-                    Route::get('/platform-settings', [AdminDashboardController::class, 'platformSettings']);
-                    Route::patch('/platform-settings', [AdminDashboardController::class, 'updatePlatformSettings']);
-
-                    Route::get('/listings', [AdminDashboardController::class, 'listings']);
-                    Route::patch('/listings/{listing}/archive', [AdminDashboardController::class, 'archiveListing'])
-                        ->whereNumber('listing');
-
-                    Route::get('/audit-logs', [AdminDashboardController::class, 'auditLogs']);
+                    Route::get('/audit-logs', [AdminPlatformController::class, 'auditLogs']);
                 });
             });
     });

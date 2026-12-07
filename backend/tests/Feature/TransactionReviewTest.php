@@ -6,13 +6,12 @@ use App\Models\Category;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Notifications\TransactionUpdateEmail;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class TransactionReviewTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -22,6 +21,7 @@ class TransactionReviewTest extends TestCase
     public function test_both_participants_can_review_a_completed_transaction_once(): void
     {
         [$buyer, $seller, , $transactionId] = $this->completeTransaction();
+        Notification::fake();
         $publicListing = $this->createAvailableListing($seller);
 
         $this->getJson('/api/listings/'.$publicListing->id)
@@ -35,6 +35,8 @@ class TransactionReviewTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('transaction.reviews.0.rating', 5)
             ->assertJsonPath('transaction.reviews.0.comment', 'Great communication and smooth meetup.');
+        Notification::assertSentTo($seller, TransactionUpdateEmail::class);
+        Notification::assertNotSentTo($buyer, TransactionUpdateEmail::class);
         $this->assertDatabaseHas('notifications', [
             'user_id' => $seller->id,
             'notification_type' => 'new_review',
@@ -124,6 +126,7 @@ class TransactionReviewTest extends TestCase
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)->assertOk();
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)->assertOk();
         $this->travel(2)->days();
+        $this->confirmPaymentMethodAndPayments($transactionId, $buyer, $seller);
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
             ->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'meetup_arranged');
@@ -136,7 +139,7 @@ class TransactionReviewTest extends TestCase
 
     private function startTransaction(User $buyer, User $seller): array
     {
-        $category = Category::query()->create(['category_name' => 'Textbooks']);
+        $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
         $listing = Listing::query()->create([
             'seller_id' => $seller->id,
             'category_id' => $category->id,
@@ -161,7 +164,7 @@ class TransactionReviewTest extends TestCase
 
     private function createAvailableListing(User $seller): Listing
     {
-        $category = Category::query()->create(['category_name' => 'School supplies']);
+        $category = Category::query()->firstOrCreate(['category_name' => 'School supplies']);
 
         return Listing::query()->create([
             'seller_id' => $seller->id,

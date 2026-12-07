@@ -13,7 +13,7 @@ class HealthCheckTest extends TestCase
     {
         DB::shouldReceive('select')
             ->once()
-            ->with('SELECT 1')
+            ->with("SELECT 1;\n", [])
             ->andReturn([(object) ['1' => 1]]);
 
         $this->getJson('/api/health')
@@ -29,7 +29,7 @@ class HealthCheckTest extends TestCase
     {
         DB::shouldReceive('select')
             ->once()
-            ->with('SELECT 1')
+            ->with("SELECT 1;\n", [])
             ->andThrow(new PDOException('sensitive database details'));
         Log::shouldReceive('error')->once();
 

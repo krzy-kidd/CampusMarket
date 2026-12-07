@@ -1,19 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { Button } from '../components/ui.jsx'
-import api from '../lib/api.js'
+import api, { getCachedGet } from '../lib/api.js'
+import { getErrorMessage } from '../lib/http.js'
 import { safeInternalRoute } from '../lib/navigation.js'
 
 const TYPE_LABELS = {
   cor_verification_reviewed: 'COR verification update',
   new_message: 'New message',
+  unread_message_reminder: 'Unread message reminder',
   new_review: 'New review',
   transaction_update: 'Transaction update',
-}
-
-function getErrorMessage(error) {
-  const validationErrors = Object.values(error.response?.data?.errors || {}).flat()
-  return validationErrors[0] || error.response?.data?.message || error.message
 }
 
 function formatDateTime(value) {
@@ -31,11 +28,11 @@ function announceUnreadCount(unreadCount) {
 export default function NotificationsPage() {
   const navigate = useNavigate()
   const { adminPreview = false } = useOutletContext() || {}
-  const [notifications, setNotifications] = useState([])
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [nextCursor, setNextCursor] = useState(null)
+  const [notifications, setNotifications] = useState(() => getCachedGet('/api/auth/notifications')?.data?.notifications || [])
+  const [unreadCount, setUnreadCount] = useState(() => Number(getCachedGet('/api/auth/notifications')?.data?.unread_count) || 0)
+  const [nextCursor, setNextCursor] = useState(() => getCachedGet('/api/auth/notifications')?.data?.next_cursor || null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !getCachedGet('/api/auth/notifications'))
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const [markingAll, setMarkingAll] = useState(false)

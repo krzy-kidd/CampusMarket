@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
-use App\Models\Category;
 use App\Models\Listing;
 use App\Models\Review;
+use App\Models\Subcategory;
+use App\Models\User;
 use App\Models\Verification;
+use App\Support\SqlFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -15,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\ValidationException;
@@ -32,11 +35,16 @@ class ListingController extends Controller
     public function categories(): JsonResponse
     {
         return response()->json([
-            'categories' => Category::query()
-                ->with('parent:id,parent_category_id,category_name')
-                ->withCount('children')
-                ->orderBy('category_name')
-                ->get(['id', 'parent_category_id', 'category_name', 'description']),
+            'categories' => SqlFile::select('categories/list_categories'),
+            'subcategories' => SqlFile::select('categories/list_subcategories'),
+            'popular_categories' => SqlFile::select('discovery/list_popular_categories'),
+        ]);
+    }
+
+    public function campusLocations(): JsonResponse
+    {
+        return response()->json([
+            'campus_locations' => SqlFile::select('transactions/list_active_campus_locations'),
         ]);
     }
 
@@ -45,7 +53,7 @@ class ListingController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
-            'subcategory_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
+            'subcategory_id' => ['nullable', 'integer', Rule::exists('subcategories', 'id')],
             'min_price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'max_price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'condition_rating' => ['nullable', 'integer', 'between:1,4'],
@@ -64,6 +72,14 @@ class ListingController extends Controller
 
         $soldVisibleSince = now()->subMinutes(self::SOLD_LISTING_VISIBILITY_MINUTES);
         $query = Listing::query()
+            ->whereHas('seller', fn ($sellerQuery) => $sellerQuery
+                ->where('account_status', 'active')
+                ->whereNotNull('email_verified_at')
+                ->whereHas('verifications', fn ($verificationQuery) => $verificationQuery
+                    ->where('submission_status', 'approved')
+                    ->whereIn('academic_year_id', AcademicYear::query()
+                        ->where('is_current', true)
+                        ->select('id'))))
             ->where(function ($query) use ($soldVisibleSince): void {
                 $query->where('listing_status', 'available')
                     ->orWhere(function ($query) use ($soldVisibleSince): void {
@@ -78,10 +94,18 @@ class ListingController extends Controller
                     ->where('transaction_status', 'completed'),
             ], 'completed_at')
             ->with([
-                'category.parent:id,category_name',
-                'seller:id,first_name,last_name,account_status,email_verified_at',
+                'category:id,category_name',
+                'subcategory:id,category_id,subcategory_name',
+                'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
                 'images' => fn ($query) => $query->orderBy('position')->limit(1),
             ]);
+
+        if ($request->user() !== null) {
+            $blockedUserIds = $this->blockedUserIds((int) $request->user()->id);
+            if ($blockedUserIds !== []) {
+                $query->whereNotIn('seller_id', $blockedUserIds);
+            }
+        }
 
         if (isset($filters['search']) && trim($filters['search']) !== '') {
             $search = trim($filters['search']);
@@ -92,24 +116,19 @@ class ListingController extends Controller
         }
 
         if (isset($filters['category_id'])) {
-            $category = Category::query()->findOrFail($filters['category_id']);
-            $subcategoryIds = $category->children()->pluck('id');
-            $categoryIds = $subcategoryIds->isEmpty()
-                ? [$category->id]
-                : $subcategoryIds->all();
-
             if (isset($filters['subcategory_id'])) {
-                if (! $subcategoryIds->contains((int) $filters['subcategory_id'])) {
+                $subcategory = Subcategory::query()->findOrFail($filters['subcategory_id']);
+                if ((int) $subcategory->category_id !== (int) $filters['category_id']) {
                     throw ValidationException::withMessages([
                         'subcategory_id' => ['Choose a subcategory within the selected category.'],
                     ]);
                 }
-                $categoryIds = [(int) $filters['subcategory_id']];
+                $query->where('subcategory_id', $filters['subcategory_id']);
+            } else {
+                $query->where('category_id', $filters['category_id']);
             }
-
-            $query->whereIn('category_id', $categoryIds);
         } elseif (isset($filters['subcategory_id'])) {
-            $query->where('category_id', $filters['subcategory_id']);
+            $query->where('subcategory_id', $filters['subcategory_id']);
         }
 
         if (isset($filters['min_price'])) {
@@ -143,9 +162,21 @@ class ListingController extends Controller
         ]);
     }
 
-    public function show(Listing $listing): JsonResponse
+    public function show(Request $request, Listing $listing): JsonResponse
     {
         $soldVisibleSince = now()->subMinutes(self::SOLD_LISTING_VISIBILITY_MINUTES);
+        abort_unless($listing->seller()
+            ->where('account_status', 'active')
+            ->whereNotNull('email_verified_at')
+            ->whereHas('verifications', fn ($verificationQuery) => $verificationQuery
+                ->where('submission_status', 'approved')
+                ->whereIn('academic_year_id', AcademicYear::query()
+                    ->where('is_current', true)
+                    ->select('id')))
+            ->exists(), 404);
+        if ($request->user() !== null) {
+            abort_if($this->isBlockedRelationship((int) $request->user()->id, (int) $listing->seller_id), 404);
+        }
         $isRecentlySold = $listing->listing_status === 'sold'
             && $listing->transactions()
                 ->where('transaction_status', 'completed')
@@ -157,8 +188,9 @@ class ListingController extends Controller
                 ->where('transaction_status', 'completed'),
         ], 'completed_at');
         $listing->load([
-            'category.parent:id,category_name',
-            'seller:id,first_name,last_name,account_status,email_verified_at',
+            'category:id,category_name',
+            'subcategory:id,category_id,subcategory_name',
+            'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
 
@@ -171,15 +203,26 @@ class ListingController extends Controller
     {
         $listings = $request->user()->listings()
             ->with([
-                'category.parent:id,category_name',
-                'seller:id,first_name,last_name,account_status,email_verified_at',
+                'category:id,category_name',
+                'subcategory:id,category_id,subcategory_name',
+                'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
                 'images' => fn ($query) => $query->orderBy('position')->limit(1),
             ])
             ->orderByDesc('created_at')
             ->get();
+        $listingsById = $listings->keyBy(fn (Listing $listing): int => (int) $listing->id);
 
         return response()->json([
-            'listings' => $this->presentListings($listings),
+            'listings' => $this->presentListings($listings)->map(function (array $listing) use ($listingsById): array {
+                $model = $listingsById->get((int) $listing['id']);
+                $listing['admin_moderation_reason'] = $model?->admin_moderation_reason;
+                $listing['admin_moderated_at'] = $model?->admin_moderated_at?->toIso8601String();
+                $listing['admin_report_review_hidden_at'] = $model?->admin_report_review_hidden_at?->toIso8601String();
+                $listing['admin_content_deletion_started_at'] = $model?->admin_content_deletion_started_at?->toIso8601String();
+                $listing['admin_content_deleted_at'] = $model?->admin_content_deleted_at?->toIso8601String();
+
+                return $listing;
+            }),
         ]);
     }
 
@@ -187,13 +230,21 @@ class ListingController extends Controller
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
         $listing->load([
-            'category.parent:id,category_name',
-            'seller:id,first_name,last_name,account_status,email_verified_at',
+            'category:id,category_name',
+            'subcategory:id,category_id,subcategory_name',
+            'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
 
         return response()->json([
-            'listing' => $this->presentListings(collect([$listing]))->first(),
+            'listing' => [
+                ...$this->presentListings(collect([$listing]))->first(),
+                'admin_moderation_reason' => $listing->admin_moderation_reason,
+                'admin_moderated_at' => $listing->admin_moderated_at?->toIso8601String(),
+                'admin_report_review_hidden_at' => $listing->admin_report_review_hidden_at?->toIso8601String(),
+                'admin_content_deletion_started_at' => $listing->admin_content_deletion_started_at?->toIso8601String(),
+                'admin_content_deleted_at' => $listing->admin_content_deleted_at?->toIso8601String(),
+            ],
         ]);
     }
 
@@ -202,24 +253,27 @@ class ListingController extends Controller
         $this->ensureVerifiedSeller($request);
         $validated = $request->validate([
             'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'subcategory_id' => ['required', 'integer', Rule::exists('subcategories', 'id')->where('category_id', $request->input('category_id'))],
             'title' => ['required', 'string', 'max:120'],
             'description' => ['required', 'string', 'max:800'],
             'price' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            'quantity_available' => ['sometimes', 'required', 'integer', 'between:1,9999'],
             'condition_rating' => ['required', 'integer', 'between:1,4'],
             'images' => ['required', 'array', 'min:1', 'max:'.self::MAX_IMAGES],
             'images.*' => ['required', 'image', File::types(['jpg', 'jpeg', 'png', 'webp'])->max(5120), 'extensions:jpg,jpeg,png,webp'],
         ]);
-        $this->ensureLeafCategory((int) $validated['category_id']);
-
         $storedPaths = [];
 
         try {
             $listing = DB::transaction(function () use ($request, $validated, &$storedPaths): Listing {
-                $listing = $request->user()->listings()->create([
+                $seller = $this->lockVerifiedSeller($request);
+                $listing = $seller->listings()->create([
                     'category_id' => $validated['category_id'],
+                    'subcategory_id' => $validated['subcategory_id'] ?? null,
                     'title' => trim($validated['title']),
                     'description' => trim($validated['description']),
                     'price' => $validated['price'],
+                    'quantity_available' => $validated['quantity_available'] ?? 1,
                     'condition_rating' => $validated['condition_rating'],
                     'listing_status' => 'available',
                 ]);
@@ -233,8 +287,9 @@ class ListingController extends Controller
         }
 
         $listing->load([
-            'category.parent:id,category_name',
-            'seller:id,first_name,last_name,account_status,email_verified_at',
+            'category:id,category_name',
+            'subcategory:id,category_id,subcategory_name',
+            'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
 
@@ -246,13 +301,16 @@ class ListingController extends Controller
 
     public function update(Request $request, Listing $listing): JsonResponse
     {
-        $this->ensureOwnerCanEdit($request, $listing);
+        abort_unless($listing->seller_id === $request->user()->id, 403);
+        $this->ensureVerifiedSeller($request);
 
         $validated = $request->validate([
             'category_id' => ['sometimes', 'required', 'integer', 'exists:categories,id'],
+            'subcategory_id' => ['sometimes', 'required', 'integer', Rule::exists('subcategories', 'id')],
             'title' => ['sometimes', 'required', 'string', 'max:120'],
             'description' => ['sometimes', 'required', 'string', 'max:800'],
             'price' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:99999999.99'],
+            'quantity_available' => ['sometimes', 'required', 'integer', 'between:1,9999'],
             'condition_rating' => ['sometimes', 'required', 'integer', 'between:1,4'],
             'images' => ['sometimes', 'array', 'max:'.self::MAX_IMAGES],
             'images.*' => ['required', 'image', File::types(['jpg', 'jpeg', 'png', 'webp'])->max(5120), 'extensions:jpg,jpeg,png,webp'],
@@ -264,37 +322,59 @@ class ListingController extends Controller
             ],
         ]);
 
-        if (isset($validated['category_id'])) {
-            $this->ensureLeafCategory((int) $validated['category_id']);
-        }
-
         $removeIds = $validated['remove_image_ids'] ?? [];
         $newImages = $validated['images'] ?? [];
-        $remainingCount = $listing->images()->count() - count($removeIds) + count($newImages);
-        if ($remainingCount < 1 || $remainingCount > self::MAX_IMAGES) {
-            throw ValidationException::withMessages([
-                'images' => ['A listing must have between 1 and '.self::MAX_IMAGES.' photos.'],
-            ]);
-        }
+        $listingId = (int) $listing->id;
 
         $storedPaths = [];
         $removedPaths = [];
 
         try {
-            DB::transaction(function () use ($listing, $validated, $removeIds, $newImages, &$storedPaths, &$removedPaths): void {
+            DB::transaction(function () use ($request, $listingId, $validated, $removeIds, $newImages, &$storedPaths, &$removedPaths): void {
+                $this->lockVerifiedSeller($request);
+                $listing = Listing::query()->whereKey($listingId)->lockForUpdate()->firstOrFail();
+                $this->ensureOwnerCanEdit($request, $listing);
+
+                $targetCategoryId = (int) ($validated['category_id'] ?? $listing->category_id);
+                $targetSubcategoryId = $validated['subcategory_id'] ?? $listing->subcategory_id;
+                if ($targetSubcategoryId !== null && ! Subcategory::query()
+                    ->whereKey($targetSubcategoryId)
+                    ->where('category_id', $targetCategoryId)
+                    ->exists()) {
+                    throw ValidationException::withMessages([
+                        'subcategory_id' => ['Choose a subcategory within the selected category.'],
+                    ]);
+                }
+
+                $imagesToRemove = $removeIds === []
+                    ? collect()
+                    : $listing->images()->whereIn('id', $removeIds)->get();
+                abort_unless(
+                    $imagesToRemove->count() === count($removeIds),
+                    409,
+                    'One or more selected photos have changed. Refresh the listing and try again.',
+                );
+                $remainingCount = $listing->images()->count() - $imagesToRemove->count() + count($newImages);
+                if ($remainingCount < 1 || $remainingCount > self::MAX_IMAGES) {
+                    throw ValidationException::withMessages([
+                        'images' => ['A listing must have between 1 and '.self::MAX_IMAGES.' photos.'],
+                    ]);
+                }
+
                 $listing->update(collect($validated)->only([
                     'category_id',
+                    'subcategory_id',
                     'title',
                     'description',
                     'price',
+                    'quantity_available',
                     'condition_rating',
                 ])->map(function ($value, $key) {
                     return in_array($key, ['title', 'description'], true) ? trim($value) : $value;
                 })->all());
 
-                if ($removeIds !== []) {
-                    $images = $listing->images()->whereIn('id', $removeIds)->get();
-                    $removedPaths = $images->pluck('image_url')->all();
+                if ($imagesToRemove->isNotEmpty()) {
+                    $removedPaths = $imagesToRemove->pluck('image_url')->all();
                     $listing->images()->whereIn('id', $removeIds)->delete();
                     $listing->images()->orderBy('position')->get()
                         ->values()
@@ -308,6 +388,8 @@ class ListingController extends Controller
             throw $exception;
         }
 
+        $listing = Listing::query()->findOrFail($listingId);
+
         foreach ($removedPaths as $path) {
             if (! Storage::disk($this->imageDisk())->delete($path)) {
                 report(new RuntimeException('Failed to remove a replaced marketplace image.'));
@@ -315,8 +397,9 @@ class ListingController extends Controller
         }
 
         $listing->load([
-            'category.parent:id,category_name',
-            'seller:id,first_name,last_name,account_status,email_verified_at',
+            'category:id,category_name',
+            'subcategory:id,category_id,subcategory_name',
+            'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
 
@@ -328,26 +411,39 @@ class ListingController extends Controller
 
     public function archive(Request $request, Listing $listing): JsonResponse
     {
-        $this->ensureOwnerCanEdit($request, $listing);
-        $listing->update(['listing_status' => 'archived']);
+        abort_unless($listing->seller_id === $request->user()->id, 403);
+        DB::transaction(function () use ($request, $listing): void {
+            $listing = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+            $this->ensureOwnerCanEdit($request, $listing);
+            abort_if($listing->admin_report_review_hidden_at !== null, 409, 'This listing is hidden during report moderation.');
+            $listing->update(['listing_status' => 'archived']);
+        });
 
         return response()->json([
             'message' => 'Your listing has been archived.',
-            'listing_status' => $listing->listing_status,
+            'listing_status' => 'archived',
         ]);
     }
 
     public function relist(Request $request, Listing $listing): JsonResponse
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
-        abort_unless($listing->listing_status === 'archived', 409, 'Only archived listings can be relisted.');
-        $this->ensureVerifiedSeller($request);
+        DB::transaction(function () use ($request, $listing): void {
+            $this->lockVerifiedSeller($request);
+            $listing = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+            abort_unless($listing->seller_id === $request->user()->id, 403);
+            abort_unless($listing->listing_status === 'archived', 409, 'Only archived listings can be relisted.');
+            abort_if($listing->admin_report_review_hidden_at !== null, 409, 'This listing is hidden during report moderation.');
+            abort_if($listing->admin_content_deletion_started_at !== null || $listing->admin_content_deleted_at !== null, 409, 'Photos removed by moderation cannot be relisted.');
+            abort_if($listing->admin_moderated_at !== null, 409, 'This listing was archived by moderation. Contact an administrator for review before relisting.');
+            $this->ensureVerifiedSeller($request);
 
-        $listing->update(['listing_status' => 'available']);
+            $listing->update(['listing_status' => 'available']);
+        });
 
         return response()->json([
             'message' => 'Your listing is available in the marketplace again.',
-            'listing_status' => $listing->listing_status,
+            'listing_status' => 'available',
         ]);
     }
 
@@ -358,6 +454,18 @@ class ListingController extends Controller
             403,
             'An active account with an approved COR for the current academic year is required to publish listings.',
         );
+    }
+
+    private function lockVerifiedSeller(Request $request): User
+    {
+        $seller = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+        abort_unless(
+            $seller->isVerifiedForCurrentAcademicYear(),
+            403,
+            'An active account with an approved COR for the current academic year is required to publish listings.',
+        );
+
+        return $seller;
     }
 
     private function ensureOwnerCanEdit(Request $request, Listing $listing): void
@@ -371,33 +479,46 @@ class ListingController extends Controller
         );
     }
 
-    private function ensureLeafCategory(int $categoryId): void
-    {
-        $category = Category::query()->findOrFail($categoryId);
-        if ($category->children()->exists()) {
-            throw ValidationException::withMessages([
-                'category_id' => ['Choose a subcategory instead of a parent category.'],
-            ]);
-        }
-    }
-
     /**
      * @param  array<int, UploadedFile>  $files
      * @param  array<int, string>  $storedPaths
      */
     private function storeImages(Listing $listing, array $files, array &$storedPaths, int $position = 0): void
     {
+        $imageRows = [];
         foreach ($files as $file) {
-            $path = $file->store('listings/'.$listing->seller_id.'/'.$listing->id, $this->imageDisk());
-            if (! $path) {
+            $imageInfo = @getimagesize($file->getPathname());
+            if ($imageInfo === false || $imageInfo[0] < 1 || $imageInfo[1] < 1
+                || $imageInfo[0] > 8192 || $imageInfo[1] > 8192
+                || ($imageInfo[0] * $imageInfo[1]) > 16000000) {
+                throw ValidationException::withMessages([
+                    'images' => ['Each photo must be a valid image no larger than 8192 pixels per side or 16 megapixels.'],
+                ]);
+            }
+
+            $extension = match ($imageInfo['mime'] ?? null) {
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                default => throw ValidationException::withMessages([
+                    'images' => ['Each photo must be a supported JPEG, PNG, or WebP image.'],
+                ]),
+            };
+            $directory = 'listings/'.$listing->seller_id.'/'.$listing->id;
+            $path = $file->storePubliclyAs($directory, Str::uuid().'.'.$extension, $this->imageDisk());
+            if (! is_string($path) || $path === '') {
                 throw new RuntimeException('Failed to store a marketplace listing image.');
             }
 
             $storedPaths[] = $path;
-            $listing->images()->create([
+            $imageRows[] = [
                 'image_url' => $path,
                 'position' => $position++,
-            ]);
+            ];
+        }
+
+        if ($imageRows !== []) {
+            $listing->images()->createMany($imageRows);
         }
     }
 
@@ -409,10 +530,12 @@ class ListingController extends Controller
     {
         $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
         $sellerIds = $listings->pluck('seller_id')->unique()->all();
+        $imageDisk = Storage::disk($this->imageDisk());
         $sellerRatings = $sellerIds
             ? Review::query()
                 ->selectRaw('reviewed_user_id, AVG(rating) AS rating_average, COUNT(*) AS rating_count')
                 ->whereIn('reviewed_user_id', $sellerIds)
+                ->where('moderation_status', 'visible')
                 ->groupBy('reviewed_user_id')
                 ->get()
                 ->keyBy('reviewed_user_id')
@@ -421,13 +544,13 @@ class ListingController extends Controller
             ? Verification::query()
                 ->where('academic_year_id', $currentYearId)
                 ->where('submission_status', 'approved')
-                ->whereIn('user_id', $listings->pluck('seller_id'))
+                ->whereIn('user_id', $sellerIds)
                 ->pluck('user_id')
                 ->map(fn ($id) => (int) $id)
                 ->all()
             : [];
 
-        return $listings->map(function (Listing $listing) use ($sellerRatings, $verifiedSellerIds): array {
+        return $listings->map(function (Listing $listing) use ($sellerRatings, $verifiedSellerIds, $imageDisk): array {
             $rating = $sellerRatings->get($listing->seller_id);
 
             return [
@@ -435,6 +558,7 @@ class ListingController extends Controller
                 'title' => $listing->title,
                 'description' => $listing->description,
                 'price' => $listing->price,
+                'quantity_available' => (int) $listing->quantity_available,
                 'condition_rating' => $listing->condition_rating,
                 'listing_status' => $listing->listing_status,
                 'created_at' => $listing->created_at,
@@ -446,12 +570,16 @@ class ListingController extends Controller
                 'category' => [
                     'id' => $listing->category->id,
                     'name' => $listing->category->category_name,
-                    'parent_name' => $listing->category->parent?->category_name,
                 ],
+                'subcategory' => $listing->subcategory ? [
+                    'id' => $listing->subcategory->id,
+                    'name' => $listing->subcategory->subcategory_name,
+                ] : null,
                 'seller' => [
                     'id' => $listing->seller->id,
                     'first_name' => $listing->seller->first_name,
                     'last_name' => $listing->seller->last_name,
+                    'profile_photo_url' => $listing->seller->profilePhotoUrl(),
                     'is_verified' => $listing->seller->account_status === 'active'
                         && $listing->seller->email_verified_at !== null
                         && in_array((int) $listing->seller_id, $verifiedSellerIds, true),
@@ -460,11 +588,33 @@ class ListingController extends Controller
                 ],
                 'images' => $listing->images->map(fn ($image): array => [
                     'id' => $image->id,
-                    'url' => Storage::disk($this->imageDisk())->url($image->image_url),
+                    'url' => $imageDisk->url($image->image_url),
                     'position' => $image->position,
                 ])->values(),
             ];
         });
+    }
+
+    private function blockedUserIds(int $userId): array
+    {
+        return array_map(
+            fn (object $row): int => (int) $row->user_id,
+            SqlFile::select('users/list_blocked_user_ids', [
+                'viewer_id' => $userId,
+                'viewer_id_for_blocker' => $userId,
+                'viewer_id_for_blocked' => $userId,
+            ]),
+        );
+    }
+
+    private function isBlockedRelationship(int $viewerId, int $targetId): bool
+    {
+        return (bool) SqlFile::select('users/is_blocked_by_viewer_or_target', [
+            'viewer_blocker_id' => $viewerId,
+            'target_user_id' => $targetId,
+            'target_blocker_id' => $targetId,
+            'viewer_blocked_id' => $viewerId,
+        ])[0]->is_blocked;
     }
 
     private function imageDisk(): string

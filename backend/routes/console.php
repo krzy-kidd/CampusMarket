@@ -11,3 +11,15 @@ Artisan::command('inspire', function () {
 Schedule::command('transactions:expire-unanswered-unlocks')
     ->everyMinute()
     ->withoutOverlapping();
+
+Schedule::command('transactions:expire-unanswered-cancellations')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('transactions:send-meetup-reminders')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping();
+
+Schedule::command('messages:send-unread-reminders')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping();

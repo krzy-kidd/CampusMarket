@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\SqlFile;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PDOException;
 
@@ -12,7 +12,7 @@ class HealthController
     public function __invoke(): JsonResponse
     {
         try {
-            DB::select('SELECT 1');
+            SqlFile::select('health/check');
         } catch (PDOException $exception) {
             Log::error('Health check could not connect to the database.', [
                 'exception' => $exception,

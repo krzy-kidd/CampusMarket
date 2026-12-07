@@ -7,13 +7,13 @@ use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Notifications\TransactionUpdateEmail;
+use App\Support\SqlFile;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class TransactionCoordinationTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -22,6 +22,7 @@ class TransactionCoordinationTest extends TestCase
 
     public function test_buyer_can_request_a_fixed_price_purchase_once_per_active_listing(): void
     {
+        Notification::fake();
         $buyer = User::factory()->create();
         $otherBuyer = User::factory()->create();
         $seller = User::factory()->create();
@@ -35,6 +36,8 @@ class TransactionCoordinationTest extends TestCase
             ->assertJsonPath('transaction.current_user_role', 'buyer');
 
         $transactionId = $response->json('transaction.id');
+        Notification::assertSentTo($seller, TransactionUpdateEmail::class);
+        Notification::assertNotSentTo($buyer, TransactionUpdateEmail::class);
         $this->assertDatabaseHas('listings', [
             'id' => $listing->id,
             'listing_status' => 'pending_agreement',
@@ -109,6 +112,7 @@ class TransactionCoordinationTest extends TestCase
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup);
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup);
         $this->travel(2)->days();
+        $this->confirmPaymentMethodAndPayments($transactionId, $buyer, $seller);
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/complete');
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
             ->assertOk()
@@ -271,6 +275,57 @@ class TransactionCoordinationTest extends TestCase
         ]);
     }
 
+    public function test_participants_can_choose_an_active_campus_meetup_location(): void
+    {
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $listing = $this->createListing($seller);
+        $conversation = $this->createConversation($buyer, $seller, $listing);
+        $transactionId = $this->startTransaction($buyer, $conversation);
+        $locations = $this->actingAs($buyer)->getJson('/api/auth/campus-meetup-locations')
+            ->assertOk()
+            ->assertJsonPath('campus_locations.0.name', 'Main Gate Security Post')
+            ->json('campus_locations');
+        $location = collect($locations)->firstWhere('name', 'Main Library Entrance');
+        $this->assertNotNull($location);
+        $meetup = [
+            'meetup_date' => now()->addDay()->toDateString(),
+            'meetup_time' => '12:00',
+            'meetup_location_id' => $location['id'],
+        ];
+
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)
+            ->assertOk()
+            ->assertJsonPath('transaction.meetup_location_id', $location['id'])
+            ->assertJsonPath('transaction.meetup_location', 'Main Library Entrance');
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)
+            ->assertOk()
+            ->assertJsonPath('transaction.transaction_status', 'meetup_arranged');
+
+        $this->assertDatabaseHas('transactions', [
+            'id' => $transactionId,
+            'meetup_location_id' => $location['id'],
+            'meetup_location' => 'Main Library Entrance',
+        ]);
+    }
+
+    public function test_inactive_campus_meetup_locations_cannot_be_selected(): void
+    {
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $listing = $this->createListing($seller);
+        $conversation = $this->createConversation($buyer, $seller, $listing);
+        $transactionId = $this->startTransaction($buyer, $conversation);
+        $locationId = (int) SqlFile::select('transactions/list_active_campus_locations')[0]->id;
+        SqlFile::execute('transactions/deactivate_campus_location', ['location_id' => $locationId]);
+
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', [
+            'meetup_date' => now()->addDay()->toDateString(),
+            'meetup_time' => '12:00',
+            'meetup_location_id' => $locationId,
+        ])->assertUnprocessable()->assertJsonValidationErrors('meetup_location_id');
+    }
+
     public function test_changing_meetup_details_clears_the_other_participants_old_confirmation(): void
     {
         $buyer = User::factory()->create();
@@ -376,6 +431,15 @@ class TransactionCoordinationTest extends TestCase
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup);
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
             ->assertConflict()
+            ->assertJsonPath('message', 'Both participants must confirm the payment method before confirming item handoff.');
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'cash',
+        ])->assertOk();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'cash',
+        ])->assertOk();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
+            ->assertConflict()
             ->assertJsonPath('message', 'Handoff confirmation is available at or after the scheduled meetup time.');
         $this->assertDatabaseHas('transactions', [
             'id' => $transactionId,
@@ -384,6 +448,17 @@ class TransactionCoordinationTest extends TestCase
         ]);
 
         $this->travel(2)->days();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/payment-confirmation')->assertOk();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/cancel', [
+            'cancellation_reason' => 'Changed my mind.',
+        ])->assertConflict()
+            ->assertJsonPath('message', 'Payment or handoff has already been confirmed. Report a problem instead of cancelling.');
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'e_wallet',
+        ])->assertConflict();
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/unlock-request')
+            ->assertConflict()
+            ->assertJsonPath('message', 'Payment or handoff has already been confirmed. Report a problem instead of releasing the listing.');
         $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
             ->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'meetup_arranged');
@@ -392,8 +467,11 @@ class TransactionCoordinationTest extends TestCase
             'meetup_time' => '13:00',
             'meetup_location' => 'Student center entrance',
         ])->assertConflict()
-            ->assertJsonPath('message', 'A handoff has already been confirmed. Report a problem instead of rescheduling.');
+            ->assertJsonPath('message', 'Payment or handoff has already been confirmed. Report a problem instead of rescheduling.');
         $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/complete')
+            ->assertOk()
+            ->assertJsonPath('transaction.transaction_status', 'meetup_arranged');
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/payment-confirmation')
             ->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'completed');
 
@@ -436,6 +514,7 @@ class TransactionCoordinationTest extends TestCase
             ->assertJsonPath('transaction.transaction_status', 'pending_agreement')
             ->assertJsonPath('transaction.cancellation_requested_by', $buyer->id)
             ->assertJsonPath('transaction.cancellation_request_reason', 'Plans changed.');
+        $cancellationRequestedAt = Transaction::query()->findOrFail($secondTransactionId)->cancellation_requested_at;
         $this->assertDatabaseHas('listings', [
             'id' => $secondListing->id,
             'listing_status' => 'pending_agreement',
@@ -446,7 +525,13 @@ class TransactionCoordinationTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('transaction.transaction_status', 'cancelled')
             ->assertJsonPath('transaction.cancellation_reason', 'Plans changed.')
-            ->assertJsonPath('transaction.cancellation_requested_at', null);
+            ->assertJsonPath('transaction.cancellation_requested_by', null)
+            ->assertJsonPath('transaction.cancellation_request_reason', null);
+        $cancelledTransaction = Transaction::query()->findOrFail($secondTransactionId);
+        $this->assertNotNull($cancelledTransaction->cancelled_at);
+        $this->assertTrue($cancelledTransaction->cancellation_requested_at->equalTo($cancellationRequestedAt));
+        $this->assertNull($cancelledTransaction->seller_unlock_requested_at);
+        $this->assertNull($cancelledTransaction->buyer_unlock_response_deadline);
         $this->assertDatabaseHas('listings', [
             'id' => $secondListing->id,
             'listing_status' => 'available',
@@ -478,6 +563,43 @@ class TransactionCoordinationTest extends TestCase
         $this->actingAs($inactiveUser)->getJson('/api/auth/transactions/'.$transactionId)->assertForbidden();
     }
 
+    public function test_changing_the_payment_method_requires_the_other_participant_to_confirm_again(): void
+    {
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $listing = $this->createListing($seller);
+        $conversation = $this->createConversation($buyer, $seller, $listing);
+        $transactionId = $this->startTransaction($buyer, $conversation);
+        $meetup = [
+            'meetup_date' => now()->addDay()->toDateString(),
+            'meetup_time' => '12:00',
+            'meetup_location' => 'Main library entrance',
+        ];
+
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)->assertOk();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/meetup', $meetup)->assertOk();
+        $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'cash',
+        ])->assertOk();
+        $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'cash',
+        ])->assertOk();
+
+        $proposal = $this->actingAs($seller)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'e_wallet',
+        ])->assertOk()
+            ->json('transaction');
+        $this->assertSame('e_wallet', $proposal['payment_method']);
+        $this->assertNull($proposal['buyer_payment_method_confirmed_at']);
+        $this->assertNotNull($proposal['seller_payment_method_confirmed_at']);
+
+        $confirmation = $this->actingAs($buyer)->postJson('/api/auth/transactions/'.$transactionId.'/payment-method', [
+            'payment_method' => 'e_wallet',
+        ])->assertOk()->json('transaction');
+        $this->assertNotNull($confirmation['buyer_payment_method_confirmed_at']);
+        $this->assertNotNull($confirmation['seller_payment_method_confirmed_at']);
+    }
+
     private function startTransaction(User $buyer, Conversation $conversation): int
     {
         return $this->actingAs($buyer)
@@ -497,7 +619,7 @@ class TransactionCoordinationTest extends TestCase
 
     private function createListing(User $seller): Listing
     {
-        $category = Category::query()->create(['category_name' => 'Textbooks']);
+        $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
 
         return Listing::query()->create([
             'seller_id' => $seller->id,

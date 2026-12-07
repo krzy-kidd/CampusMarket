@@ -1,0 +1,190 @@
+{
+  "catalog_name": "Western Mindanao State University Academic Catalog",
+  "catalog_version": "2026-11-27",
+  "scope": "Main-campus colleges and programs listed below. External Studies Unit offerings are outside this 17-college catalog.",
+  "duration_tracks": [
+    "2-Year Track",
+    "4-Year Track",
+    "5-Year Track",
+    "Post-Baccalaureate",
+    "Graduate"
+  ],
+  "sources": [
+    "https://wmsu.edu.ph/wp-content/uploads/2025/11/BR-NO.-70-S.-2023-200TH-R.pdf",
+    "https://wmsu.edu.ph/wp-content/uploads/2025/11/BR-NO.-04-1-S.-2023-68TH-S.pdf",
+    "https://wmsu.edu.ph/?p=9647",
+    "https://wmsu.edu.ph/?page_id=1259",
+    "https://wmsu.edu.ph/?page_id=1255",
+    "https://wmsu.edu.ph/?page_id=1425"
+  ],
+  "colleges": [
+    {
+      "college_name": "College of Agriculture",
+      "programs": [
+        { "program_name": "Bachelor of Science in Agriculture", "majors": ["Animal Science", "Crop Science"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Agribusiness", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Food Technology", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Agricultural Technology", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "phased_out" },
+        { "program_name": "Master of Science in Agronomy", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master in Food Processing and Management", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Architecture",
+      "programs": [
+        { "program_name": "Bachelor of Science in Architecture", "majors": [], "degree_level": "undergraduate", "duration_track": "5-Year Track", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Asian and Islamic Studies",
+      "programs": [
+        { "program_name": "Bachelor of Arts in Asian Studies", "majors": ["Southeast and Asian Studies"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Arts in Islamic Studies", "majors": ["Political Economy"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Diploma in Arabic Language", "majors": [], "degree_level": "undergraduate", "duration_track": "2-Year Track", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Computing Studies",
+      "programs": [
+        { "program_name": "Bachelor of Science in Computer Science", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Information Technology", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Associate in Computer Technology", "majors": ["Application Development", "Networking"], "degree_level": "undergraduate", "duration_track": "2-Year Track", "status": "active" },
+        { "program_name": "Master in Information Technology", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Criminal Justice Education",
+      "programs": [
+        { "program_name": "Bachelor of Science in Criminology", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Science in Criminal Justice", "majors": ["Criminology"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active", "specialization_label": "Specialization" }
+      ]
+    },
+    {
+      "college_name": "College of Engineering",
+      "programs": [
+        { "program_name": "Bachelor of Science in Agricultural and Biosystems Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Civil Engineering", "majors": ["Construction Engineering and Management", "Geotechnical Engineering", "Structural Engineering", "Transportation Engineering", "Water Resource Engineering"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Computer Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Electrical Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Electronics Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Environmental Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Geodetic Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Industrial Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Mechanical Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Sanitary Engineering", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Science in Structural Engineering", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Environmental Engineering", "majors": ["Environmental Management and Technology"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Forestry and Environmental Studies",
+      "programs": [
+        { "program_name": "Bachelor of Science in Agroforestry", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Environmental Science", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Forestry", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Home Economics",
+      "programs": [
+        { "program_name": "Bachelor of Science in Home Economics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Hospitality Management", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Nutrition and Dietetics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Arts in Education", "majors": ["Home Economics", "Nutrition and Health Education"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Law",
+      "programs": [
+        { "program_name": "Juris Doctor", "majors": ["Islamic Jurisprudence"], "degree_level": "post_baccalaureate", "duration_track": "Post-Baccalaureate", "status": "active", "specialization_label": "Specialization" }
+      ]
+    },
+    {
+      "college_name": "College of Liberal Arts",
+      "programs": [
+        { "program_name": "Bachelor of Arts in Broadcasting", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Arts in English Language Studies", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Arts in History", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Arts in Journalism", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Arts in Political Science", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Batsilyer ng Sining sa Filipino", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active", "alternate_title": "Bachelor of Arts in Filipino" },
+        { "program_name": "Bachelor of Science in Accountancy", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Economics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Psychology", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Arts in English Language Studies", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Arts in Education", "majors": ["Psychology", "Social Studies", "Language Teaching (English)", "Language Teaching (Filipino)"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Doctor of Philosophy in Education", "majors": ["Language Teaching (English)"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Medicine",
+      "programs": [
+        { "program_name": "Doctor of Medicine", "majors": [], "degree_level": "post_baccalaureate", "duration_track": "Post-Baccalaureate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Nursing",
+      "programs": [
+        { "program_name": "Bachelor of Science in Nursing", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Nursing", "majors": ["Medical-Surgical Nursing", "Mental Health and Psychiatric Nursing"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Arts in Nursing", "majors": ["Nursing Management", "Nursing Education"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Public Administration and Development Studies",
+      "programs": [
+        { "program_name": "Bachelor of Public Administration", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Public Administration", "majors": ["Organization Management", "Personnel Administration", "Fiscal Administration", "Program Development and Administration"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master in Local Government Administration", "majors": ["Political Development Administration"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Doctor of Public Administration", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Science and Mathematics",
+      "programs": [
+        { "program_name": "Bachelor of Science in Biology", "majors": ["Ecology", "Animal Biology", "Medical Biology"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Chemistry", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Mathematics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Physics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Statistics", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Arts in Science Education", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Mathematics Education", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Teaching Biology", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Teaching Chemistry", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Teaching Mathematics", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Master of Science in Teaching Physics", "majors": [], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Doctor of Philosophy in Science Education", "majors": ["Biology"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Social Work and Community Development",
+      "programs": [
+        { "program_name": "Bachelor of Science in Community Development", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Social Work", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Science in Social Work", "majors": ["Community Organization", "Clinical Social Work Practice", "Social Work Administration"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Sports Science and Physical Education",
+      "programs": [
+        { "program_name": "Bachelor of Physical Education", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Science in Exercise and Sports Science", "majors": ["Fitness and Sports Coaching"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Diploma Program in Physical Education", "majors": [], "degree_level": "undergraduate", "duration_track": "2-Year Track", "status": "active" },
+        { "program_name": "Master in Physical Education", "majors": ["School Fitness and Sports", "Dance Education"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    },
+    {
+      "college_name": "College of Teacher Education",
+      "programs": [
+        { "program_name": "Bachelor of Culture and Arts Education", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Early Childhood Education", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Elementary Education", "majors": [], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Secondary Education", "majors": ["English", "Filipino", "Mathematics", "Science", "Social Studies", "Values Education"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Bachelor of Special Needs Education", "majors": ["Early Childhood Education", "Elementary School Teaching"], "degree_level": "undergraduate", "duration_track": "4-Year Track", "status": "active" },
+        { "program_name": "Master of Arts in Education", "majors": ["Educational Administration", "Special Education", "Early Childhood Study and Development", "Language Teaching (English)", "Language Teaching (Filipino)", "Social Studies"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Doctor of Education", "majors": ["Educational Administration"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" },
+        { "program_name": "Doctor of Philosophy in Education", "majors": ["Language Teaching (English)"], "degree_level": "graduate", "duration_track": "Graduate", "status": "active" }
+      ]
+    }
+  ]
+}

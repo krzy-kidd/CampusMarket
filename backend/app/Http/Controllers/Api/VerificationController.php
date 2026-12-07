@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\VerificationAttempt;
+use App\Support\AdminNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,9 @@ class VerificationController extends Controller
             'academic_year' => $academicYear->academic_year,
             'status' => $verification?->submission_status ?? 'not_submitted',
             'is_verified' => $request->user()->isVerifiedForCurrentAcademicYear(),
-            'attempts' => $verification?->attempts ?? [],
+            'attempts' => $verification?->attempts
+                ->map(fn (VerificationAttempt $attempt): array => $this->attemptPayload($attempt))
+                ->values() ?? [],
         ]);
     }
 
@@ -55,7 +58,16 @@ class VerificationController extends Controller
             ->orderByDesc('created_at')
             ->get(['id', 'verification_id', 'attempt_number', 'submission_status', 'admin_notes', 'reviewed_at', 'created_at']);
 
-        return response()->json(['attempts' => $attempts]);
+        return response()->json([
+            'attempts' => $attempts
+                ->map(fn (VerificationAttempt $attempt): array => [
+                    ...$this->attemptPayload($attempt),
+                    'verification' => [
+                        'academic_year' => $attempt->verification?->academicYear?->academic_year,
+                    ],
+                ])
+                ->values(),
+        ]);
     }
 
     public function submit(Request $request): JsonResponse
@@ -87,11 +99,21 @@ class VerificationController extends Controller
             return response()->json(['message' => 'The COR could not be stored. Please try again.'], 500);
         }
 
-        $committed = false;
-
         try {
-            $attempt = DB::transaction(function () use ($academicYear, $request, $path, &$committed): VerificationAttempt {
-                User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $attempt = DB::transaction(function () use ($academicYear, $request, $path): VerificationAttempt {
+                $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+                abort_unless($user->account_status === 'active', 403, 'An active student account is required to submit a COR.');
+
+                $currentAcademicYear = AcademicYear::query()
+                    ->where('is_current', true)
+                    ->lockForUpdate()
+                    ->first();
+                abort_unless(
+                    $currentAcademicYear !== null && $currentAcademicYear->id === $academicYear->id,
+                    409,
+                    'The current academic year changed while your upload was processing. Please submit the COR again.',
+                );
+
                 $lockedVerification = Verification::query()
                     ->where('user_id', $request->user()->id)
                     ->where('academic_year_id', $academicYear->id)
@@ -134,15 +156,14 @@ class VerificationController extends Controller
                     'reviewed_at' => null,
                 ]);
 
-                $committed = true;
-
                 return $attempt;
             });
-        } finally {
-            if (! $committed) {
-                Storage::disk('local')->delete($path);
-            }
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
         }
+
+        AdminNotifier::send('A student COR submission is ready for review.');
 
         return response()->json([
             'message' => 'Your COR was submitted for review.',
@@ -175,5 +196,18 @@ class VerificationController extends Controller
             403,
             'Administrator preview is read-only.',
         );
+    }
+
+    private function attemptPayload(VerificationAttempt $attempt): array
+    {
+        return [
+            'id' => $attempt->id,
+            'verification_id' => $attempt->verification_id,
+            'attempt_number' => $attempt->attempt_number,
+            'submission_status' => $attempt->submission_status,
+            'admin_notes' => $attempt->admin_notes,
+            'reviewed_at' => $attempt->reviewed_at,
+            'created_at' => $attempt->created_at,
+        ];
     }
 }

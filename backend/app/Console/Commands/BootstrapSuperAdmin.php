@@ -45,7 +45,6 @@ class BootstrapSuperAdmin extends Command
 
         DB::transaction(function () use ($email, $password): void {
             $user = User::query()->create([
-                'student_id_number' => 'ADMIN-'.Str::upper(Str::random(12)),
                 'first_name' => 'RECREO',
                 'last_name' => 'Administrator',
                 'email' => $email,

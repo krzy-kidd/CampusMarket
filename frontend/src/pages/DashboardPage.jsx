@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { Button } from '../components/ui.jsx'
-import api from '../lib/api.js'
-import { getCurrentUser } from '../lib/session.js'
+import api, { getCachedGet } from '../lib/api.js'
 import './DashboardPage.css'
 
 const TRANSACTION_LABELS = {
@@ -21,16 +20,30 @@ const TRANSACTION_CHART_STATUSES = [
   { key: 'cancelled', label: 'Cancelled', tone: 'cancelled' },
 ]
 
-function getErrorMessage(error) {
-  return error.response?.data?.message || 'RECREO could not load your overview. Please try again.'
+function cachedOverview(user) {
+  const verification = getCachedGet('/api/auth/verification/status')
+  const transactions = getCachedGet('/api/auth/transactions')
+  const conversations = getCachedGet('/api/auth/conversations')
+  if (!user || !verification || !transactions || !conversations) return null
+
+  return {
+    account: user,
+    verification: verification.data || {},
+    transactions: Array.isArray(transactions.data?.transactions) ? transactions.data.transactions : null,
+    activeTransactionCount: Number.isFinite(Number(transactions.data?.active_count))
+      ? Number(transactions.data.active_count)
+      : null,
+    transactionsHaveMore: Boolean(transactions.data?.next_cursor),
+    conversations: Array.isArray(conversations.data?.conversations) ? conversations.data.conversations : null,
+  }
 }
 
 export default function DashboardPage() {
   const navigate = useNavigate()
-  const { adminPreview = false } = useOutletContext() || {}
-  const [overview, setOverview] = useState(null)
+  const { adminPreview = false, user = null } = useOutletContext() || {}
+  const [overview, setOverview] = useState(() => cachedOverview(user))
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !cachedOverview(user))
   const [reloadKey, setReloadKey] = useState(0)
 
   function retryOverview() {
@@ -42,7 +55,6 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true
     Promise.allSettled([
-      getCurrentUser(),
       api.get('/api/auth/verification/status'),
       api.get('/api/auth/transactions'),
       api.get('/api/auth/conversations'),
@@ -57,19 +69,8 @@ export default function DashboardPage() {
           return
         }
 
-        const [account, verification, transactions, conversations] = results
-        if (account.status === 'rejected') {
-          setError(getErrorMessage(account.reason))
-          return
-        }
-
-        const accountData = account.value.data?.user
-        if (!accountData || typeof accountData !== 'object') {
-          setError('RECREO returned incomplete account information. Please try again.')
-          return
-        }
-
-        const optionalDataFailed = results.slice(1).some((result) => result.status === 'rejected')
+        const [verification, transactions, conversations] = results
+        const optionalDataFailed = results.some((result) => result.status === 'rejected')
         const verificationData = verification.status === 'fulfilled'
           ? verification.value.data || {}
           : { status: 'unavailable' }
@@ -86,7 +87,7 @@ export default function DashboardPage() {
           ? conversations.value.data.conversations
           : null
         setOverview({
-          account: accountData,
+          account: user,
           verification: verificationData,
           transactions: transactionData,
           activeTransactionCount,
@@ -100,7 +101,7 @@ export default function DashboardPage() {
       })
 
     return () => { active = false }
-  }, [navigate, reloadKey])
+  }, [navigate, reloadKey, user])
 
   if (loading) {
     return <main className="dashboard-shell"><p className="marketplace-loading" role="status">Loading your overview…</p></main>

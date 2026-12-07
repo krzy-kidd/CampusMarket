@@ -17,4 +17,16 @@ class PlatformSetting extends Model
     {
         return $this->belongsTo(Admin::class, 'updated_by');
     }
+
+    /**
+     * Hours a cancellation request stays open before it is resolved automatically.
+     */
+    public static function cancellationResponseHours(): int
+    {
+        $hours = (int) static::query()
+            ->where('setting_key', 'cancellation_response_hours')
+            ->value('setting_value');
+
+        return $hours >= 1 ? $hours : 24;
+    }
 }

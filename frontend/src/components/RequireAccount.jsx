@@ -1,55 +1,39 @@
-import { useEffect, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Button } from './ui.jsx'
-import { getCurrentUser } from '../lib/session.js'
+import useSession from './useSession.js'
+
+function accessForUser(user, { adminOnly, adminRole, studentOnly, allowAdminPreview }) {
+  if (!user || typeof user.account_status !== 'string' || !user.account_status) {
+    return {
+      status: 'unavailable',
+      message: 'Your account status is missing. Refresh the page or ask an administrator to set it.',
+    }
+  }
+
+  if (user.account_status !== 'active') return { status: 'inactive', user }
+  if (adminOnly && !user.admin_role) return { status: 'forbidden' }
+  if (adminRole && user.admin_role !== adminRole) return { status: 'wrong_admin_role', user }
+  if (studentOnly && user.admin_role && !allowAdminPreview) return { status: 'admin_disallowed', user }
+
+  return { status: 'allowed', user }
+}
 
 export default function RequireAccount({
   adminOnly = false,
+  adminRole = null,
   studentOnly = false,
   allowGuest = false,
   allowAdminPreview = false,
   redirectAuthenticated = false,
 }) {
   const location = useLocation()
-  const [access, setAccess] = useState({ status: 'checking' })
-  const [retryKey, setRetryKey] = useState(0)
+  const session = useSession()
+  const access = session.status === 'signed-in'
+    ? accessForUser(session.user, { adminOnly, adminRole, studentOnly, allowAdminPreview })
+    : { status: session.status, user: session.user, message: session.error }
 
-  useEffect(() => {
-    let active = true
-    getCurrentUser()
-      .then(({ data }) => {
-        if (!active) return
-        const user = data.user
-        if (!user || typeof user.account_status !== 'string' || !user.account_status) {
-          setAccess({
-            status: 'unavailable',
-            message: 'Your account status is missing. Refresh the page or ask an administrator to set it.',
-          })
-        } else if (user.account_status !== 'active') {
-          setAccess({ status: 'inactive', user })
-        } else if (adminOnly && !user.admin_role) {
-          setAccess({ status: 'forbidden' })
-        } else if (studentOnly && user.admin_role && !allowAdminPreview) {
-          setAccess({ status: 'admin_disallowed' })
-        } else {
-          setAccess({ status: 'allowed', user })
-        }
-      })
-      .catch((error) => {
-        if (!active) return
-        setAccess({
-          status: error.response?.status === 401 ? 'guest' : 'unavailable',
-          message: error.response?.status === 403
-            ? 'Your account cannot access this section.'
-            : 'We could not confirm your account access. Check your connection and try again.',
-        })
-      })
-
-    return () => { active = false }
-  }, [adminOnly, allowAdminPreview, location.pathname, retryKey, studentOnly])
-
-  if (access.status === 'checking' && allowGuest && !redirectAuthenticated) {
-    return <Outlet context={{ adminPreview: false }} />
+  if (access.status === 'checking' && allowGuest) {
+    return <Outlet context={{ adminPreview: false, user: null, sessionStatus: access.status }} />
   }
 
   if (access.status === 'checking') {
@@ -57,7 +41,9 @@ export default function RequireAccount({
   }
 
   if (access.status === 'guest') {
-    if (allowGuest) return <Outlet context={{ adminPreview: false }} />
+    if (allowGuest) {
+      return <Outlet context={{ adminPreview: false, user: null, sessionStatus: access.status }} />
+    }
 
     return (
       <Navigate
@@ -92,7 +78,9 @@ export default function RequireAccount({
   }
 
   if (access.status === 'forbidden') return <Navigate to="/account" replace />
-  if (access.status === 'admin_disallowed') return <Navigate to="/admin" replace />
+  if (access.status === 'wrong_admin_role' || access.status === 'admin_disallowed') {
+    return <Navigate to="/admin" replace />
+  }
 
   if (access.status === 'unavailable') {
     return (
@@ -102,7 +90,7 @@ export default function RequireAccount({
           <h1 id="account-check-title">Could not check your access</h1>
           <p className="form-error" role="alert">{access.message}</p>
           <div className="status-actions">
-            <Button variant="secondary" onClick={() => setRetryKey((key) => key + 1)}>Try again</Button>
+            <Button variant="secondary" onClick={() => session.refreshSession({ force: true }).catch(() => {})}>Try again</Button>
             <Link className="text-link" to="/">Return home</Link>
           </div>
         </section>
@@ -114,6 +102,8 @@ export default function RequireAccount({
     <Outlet
       context={{
         adminPreview: Boolean(allowAdminPreview && access.user?.admin_role),
+        user: access.user,
+        sessionStatus: access.status,
       }}
     />
   )

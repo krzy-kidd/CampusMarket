@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\AuditLog;
-use App\Models\Notification as CampusNotification;
 use App\Models\Verification;
 use App\Models\VerificationAttempt;
 use App\Notifications\VerificationReviewed;
+use App\Support\SqlFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +20,18 @@ class AdminVerificationController extends Controller
         $verifications = Verification::query()
             ->where('submission_status', 'pending')
             ->with([
-                'user:id,first_name,last_name,email,student_id_number',
+                'user:id,first_name,last_name,email,profile_photo_path',
                 'academicYear:id,academic_year',
                 'currentAttempt:id,attempt_number,submission_status,created_at',
             ])
             ->orderBy('created_at')
             ->paginate(20);
+
+        $verifications->getCollection()->each(function (Verification $verification): void {
+            if ($verification->user !== null) {
+                $verification->user->setAttribute('profile_photo_url', $verification->user->profilePhotoUrl());
+            }
+        });
 
         return response()->json($verifications);
     }
@@ -81,7 +87,7 @@ class AdminVerificationController extends Controller
                 'created_at' => now(),
             ]);
 
-            CampusNotification::query()->create([
+            SqlFile::execute('notifications/insert', [
                 'user_id' => $lockedVerification->user_id,
                 'notification_type' => 'cor_verification_reviewed',
                 'message' => 'Your COR submission for '.$lockedVerification->academicYear->academic_year.' was '.$validated['decision'].'.',

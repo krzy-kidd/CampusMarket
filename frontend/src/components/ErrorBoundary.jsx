@@ -2,10 +2,18 @@ import { Component } from 'react'
 import { Link } from 'react-router-dom'
 
 export default class ErrorBoundary extends Component {
-  state = { hasError: false }
+  state = { hasError: false, resetKey: this.props.resetKey }
 
   static getDerivedStateFromError() {
     return { hasError: true }
+  }
+
+  static getDerivedStateFromProps(props, state) {
+    if (props.resetKey !== state.resetKey) {
+      return { hasError: false, resetKey: props.resetKey }
+    }
+
+    return null
   }
 
   render() {

@@ -1,28 +1,51 @@
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useOutletContext } from 'react-router-dom'
 import SiteHeader from './components/SiteHeader.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import RequireAccount from './components/RequireAccount.jsx'
+import { loadRouteModule, prefetchRoute } from './lib/routePrefetch.js'
 import { Badge, Button, Card } from './components/ui.jsx'
-import {
-  AccountPage,
-  AuthPage,
-  ForgotPasswordPage,
-  ResetPasswordPage,
-  VerifyEmailPage,
-} from './pages/AccountPage.jsx'
-import AdminPage from './pages/AdminPage.jsx'
-import HealthPage from './pages/HealthPage.jsx'
-import {
-  ListingDetailPage,
-  ListingFormPage,
-  MarketplacePage,
-  MyListingsPage,
-} from './pages/MarketplacePage.jsx'
-import { MessageThreadPage, MessagesPage } from './pages/MessagesPage.jsx'
-import { TransactionDetailPage, TransactionsPage } from './pages/TransactionsPage.jsx'
-import NotificationsPage from './pages/NotificationsPage.jsx'
-import DashboardPage from './pages/DashboardPage.jsx'
+import Aurora from './components/reactbits/Aurora/Aurora.jsx'
+import ShinyText from './components/reactbits/ShinyText/ShinyText.jsx'
 import './App.css'
+import './styles/neo-brutalism.css'
+
+function lazyPage(loader) {
+  return lazy(() => loader().then((module) => ({ default: module.default })))
+}
+
+function lazyNamedPage(loader, name) {
+  return lazy(() => loader().then((module) => ({ default: module[name] })))
+}
+
+const AccountPage = lazyNamedPage(() => loadRouteModule('account'), 'AccountPage')
+const AuthPage = lazyNamedPage(() => loadRouteModule('auth'), 'AuthPage')
+const ForgotPasswordPage = lazyNamedPage(() => loadRouteModule('auth'), 'ForgotPasswordPage')
+const ResetPasswordPage = lazyNamedPage(() => loadRouteModule('auth'), 'ResetPasswordPage')
+const VerifyEmailPage = lazyNamedPage(() => loadRouteModule('auth'), 'VerifyEmailPage')
+const AdminPage = lazyPage(() => loadRouteModule('admin'))
+const HealthPage = lazyPage(() => loadRouteModule('health'))
+const ListingDetailRoute = lazyNamedPage(() => loadRouteModule('listingDetail'), 'ListingDetailRoute')
+const ListingFormRoute = lazyNamedPage(() => loadRouteModule('listingForm'), 'ListingFormRoute')
+const MarketplacePage = lazyNamedPage(() => loadRouteModule('marketplace'), 'MarketplacePage')
+const MyListingsPage = lazyNamedPage(() => loadRouteModule('myListings'), 'MyListingsPage')
+const MessageThreadRoute = lazyNamedPage(() => loadRouteModule('messages'), 'MessageThreadRoute')
+const MessagesPage = lazyNamedPage(() => loadRouteModule('messages'), 'MessagesPage')
+const TransactionDetailRoute = lazyNamedPage(() => loadRouteModule('transactionDetail'), 'TransactionDetailRoute')
+const TransactionsPage = lazyNamedPage(() => loadRouteModule('transactions'), 'TransactionsPage')
+const NotificationsPage = lazyPage(() => loadRouteModule('notifications'))
+const FavoritesPage = lazyPage(() => loadRouteModule('favorites'))
+const DashboardPage = lazyPage(() => loadRouteModule('dashboard'))
+const SellerProfileRoute = lazyNamedPage(() => loadRouteModule('sellerProfile'), 'SellerProfileRoute')
+const ReportHistoryPage = lazyPage(() => loadRouteModule('reportHistory'))
+
+function PageLoading() {
+  return (
+    <main className="page-shell">
+      <section className="status-card"><p role="status">Loading page…</p></section>
+    </main>
+  )
+}
 
 function HomePage() {
   const { adminPreview = false } = useOutletContext() || {}
@@ -35,9 +58,22 @@ function HomePage() {
         </p>
       )}
       <section className="landing-hero">
+        <Aurora
+          className="landing-hero-aurora"
+          colorStops={['#ff7796', '#ffda58', '#a9e4fb']}
+          amplitude={0.8}
+          blend={0.6}
+          speed={0.6}
+          height={0.5}
+          glow={0.5}
+          opacity={0.5}
+          lightMode
+        />
         <div className="landing-hero-inner">
           <div className="landing-hero-copy">
-            <Badge variant="danger" className="landing-label">WMSU STUDENT MARKETPLACE</Badge>
+            <Badge variant="danger" className="landing-label">
+              <ShinyText text="WMSU STUDENT MARKETPLACE" color="#ffffff" shineColor="#ffe3e9" speed={3} />
+            </Badge>
             <h1>Buy and Sell Within Your <span>Campus Community.</span></h1>
             <p>
               Discover affordable student essentials and sell items you no
@@ -124,8 +160,28 @@ function HomePage() {
 function App() {
   const { pathname } = useLocation()
   const isLanding = pathname === '/'
-  const isAdmin = pathname === '/admin'
+  const isAdmin = pathname === '/admin' || pathname === '/verification-admin'
   const isAuth = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(pathname)
+
+  useEffect(() => {
+    let idleId
+    let timeoutId
+    const prefetchInitialRoutes = () => {
+      prefetchRoute('/marketplace')
+      prefetchRoute('/dashboard')
+    }
+
+    if ('requestIdleCallback' in window) {
+      idleId = window.requestIdleCallback(prefetchInitialRoutes, { timeout: 1800 })
+    } else {
+      timeoutId = window.setTimeout(prefetchInitialRoutes, 1200)
+    }
+
+    return () => {
+      if (idleId !== undefined) window.cancelIdleCallback?.(idleId)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+    }
+  }, [])
 
   return (
     <div className={`app-shell${isLanding ? ' landing-shell' : ''}${isAdmin ? ' admin-site' : ''}`}>
@@ -133,44 +189,48 @@ function App() {
         variant={isLanding ? 'landing' : isAdmin ? 'admin' : isAuth ? 'auth' : 'default'}
         pathname={pathname}
       />
-      <ErrorBoundary key={pathname}>
+      <ErrorBoundary resetKey={pathname}>
+        <Suspense fallback={<PageLoading />}>
         <Routes>
-          <Route element={<RequireAccount studentOnly allowGuest allowAdminPreview redirectAuthenticated />}>
-            <Route path="/" element={<HomePage />} />
-          </Route>
           <Route element={<RequireAccount studentOnly allowGuest allowAdminPreview />}>
             <Route path="/marketplace" element={<MarketplacePage />} />
-            <Route path="/listings/:listingId" element={<ListingDetailPage />} />
-          </Route>
-          <Route element={<RequireAccount studentOnly allowGuest />}>
-            <Route path="/login" element={<AuthPage mode="login" />} />
-            <Route path="/register" element={<AuthPage mode="register" />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/listings/:listingId" element={<ListingDetailRoute />} />
+            <Route path="/sellers/:sellerId" element={<SellerProfileRoute />} />
+            <Route element={<RequireAccount studentOnly allowGuest allowAdminPreview redirectAuthenticated />}>
+              <Route path="/" element={<HomePage />} />
+            </Route>
+            <Route element={<RequireAccount studentOnly allowGuest />}>
+              <Route path="/login" element={<AuthPage mode="login" />} />
+              <Route path="/register" element={<AuthPage mode="register" />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
+            </Route>
+            <Route element={<RequireAccount studentOnly allowAdminPreview />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/listings/new" element={<ListingFormRoute />} />
+              <Route path="/listings/:listingId/edit" element={<ListingFormRoute />} />
+              <Route path="/my-listings" element={<MyListingsPage />} />
+              <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/messages/:conversationId" element={<MessageThreadRoute />} />
+              <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/transactions/:transactionId" element={<TransactionDetailRoute />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/favorites" element={<FavoritesPage />} />
+              <Route path="/reports" element={<ReportHistoryPage />} />
+            </Route>
+            <Route element={<RequireAccount />}>
+              <Route path="/account" element={<AccountPage />} />
+            </Route>
           </Route>
           <Route path="/health" element={<HealthPage />} />
-          <Route element={<RequireAccount studentOnly allowAdminPreview />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-          </Route>
-          <Route element={<RequireAccount studentOnly allowAdminPreview />}>
-            <Route path="/listings/new" element={<ListingFormPage />} />
-            <Route path="/listings/:listingId/edit" element={<ListingFormPage />} />
-            <Route path="/my-listings" element={<MyListingsPage />} />
-            <Route path="/messages" element={<MessagesPage />} />
-            <Route path="/messages/:conversationId" element={<MessageThreadPage />} />
-            <Route path="/transactions" element={<TransactionsPage />} />
-            <Route path="/transactions/:transactionId" element={<TransactionDetailPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-          </Route>
-          <Route element={<RequireAccount />}>
-            <Route path="/account" element={<AccountPage />} />
-          </Route>
           <Route element={<RequireAccount adminOnly />}>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/verification-admin" element={<Navigate to="/admin" replace />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </ErrorBoundary>
       <footer className={`site-footer${isLanding ? ' landing-footer' : ''}`}>
         {isLanding

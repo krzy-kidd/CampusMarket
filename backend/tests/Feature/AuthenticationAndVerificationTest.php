@@ -7,9 +7,9 @@ use App\Models\Admin;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\VerificationAttempt;
+use App\Notifications\AdminAlertEmail;
 use App\Notifications\EmailVerificationOtp;
 use App\Notifications\VerificationReviewed;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -20,8 +20,6 @@ use Tests\TestCase;
 
 class AuthenticationAndVerificationTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -86,34 +84,55 @@ class AuthenticationAndVerificationTest extends TestCase
         $this->assertNull($user->fresh()->email_verified_at);
     }
 
-    public function test_registration_matches_student_id_to_wmsu_email_and_normalizes_hyphenated_ids(): void
+    public function test_registration_does_not_require_a_student_id_number(): void
     {
         Notification::fake();
 
-        $this->postJson('/api/auth/register', array_merge(
-            $this->registrationData('ty202702829@wmsu.edu.ph'),
-            ['student_id_number' => '2027-02829'],
-        ))->assertCreated();
+        $this->postJson('/api/auth/register', $this->registrationData('student.name@wmsu.edu.ph'))
+            ->assertCreated();
 
         $this->assertDatabaseHas('users', [
-            'student_id_number' => '202702829',
-            'email' => 'ty202702829@wmsu.edu.ph',
+            'email' => 'student.name@wmsu.edu.ph',
         ]);
     }
 
-    public function test_registration_rejects_student_id_that_does_not_match_wmsu_email(): void
+    public function test_academic_catalog_lists_all_seventeen_colleges_and_public_course_options(): void
     {
-        $this->postJson('/api/auth/register', array_merge(
-            $this->registrationData('ty202702820@wmsu.edu.ph'),
-            ['student_id_number' => '2027-02829'],
-        ))->assertUnprocessable()
-            ->assertJsonValidationErrors('student_id_number');
+        $response = $this->getJson('/api/academic-catalog')->assertOk();
 
-        $this->postJson('/api/auth/register', array_merge(
-            $this->registrationData('ty202702829@wmsu.edu.ph'),
-            ['student_id_number' => '20-2702829'],
-        ))->assertUnprocessable()
-            ->assertJsonValidationErrors('student_id_number');
+        $this->assertCount(17, $response->json('colleges'));
+        $this->assertSame(
+            'phased_out',
+            collect($response->json('colleges'))
+                ->firstWhere('college_name', 'College of Agriculture')['programs'][3]['status'],
+        );
+    }
+
+    public function test_registration_checks_course_college_and_year_level_against_catalog(): void
+    {
+        $payload = array_merge($this->registrationData('wrong-course@wmsu.edu.ph'), [
+            'course' => 'Bachelor of Science in Nursing',
+        ]);
+        $this->postJson('/api/auth/register', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('course');
+
+        $payload = array_merge($this->registrationData('wrong-year@wmsu.edu.ph'), [
+            'college' => 'College of Asian and Islamic Studies',
+            'course' => 'Diploma in Arabic Language',
+            'year_level' => 'Third year',
+        ]);
+        $this->postJson('/api/auth/register', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('year_level');
+    }
+
+    public function test_registration_does_not_require_a_numeric_wmsu_email_username(): void
+    {
+        Notification::fake();
+
+        $this->postJson('/api/auth/register', $this->registrationData('new.student@wmsu.edu.ph'))
+            ->assertCreated();
     }
 
     public function test_registration_password_must_be_at_least_eight_alphanumeric_characters(): void
@@ -204,7 +223,14 @@ class AuthenticationAndVerificationTest extends TestCase
     public function test_cor_requires_a_current_academic_year_and_uploads_to_private_storage(): void
     {
         Storage::fake('local');
+        Notification::fake();
         $user = User::factory()->create();
+        $adminUser = User::factory()->create();
+        Admin::query()->create([
+            'user_id' => $adminUser->id,
+            'role' => 'verification_admin',
+            'account_status' => 'active',
+        ]);
 
         $this->actingAs($user)->postJson('/api/auth/verification/cor', [
             'cor' => UploadedFile::fake()->create('cor.pdf', 100, 'application/pdf'),
@@ -223,6 +249,8 @@ class AuthenticationAndVerificationTest extends TestCase
         $attempt = VerificationAttempt::query()->firstOrFail();
         $this->assertStringStartsWith('cor/', $attempt->cor_file_path);
         Storage::disk('local')->assertExists($attempt->cor_file_path);
+        Notification::assertSentTo($adminUser, AdminAlertEmail::class);
+        Notification::assertNotSentTo($user, AdminAlertEmail::class);
 
         $this->getJson('/api/auth/verification-attempts/'.$attempt->id.'/file')
             ->assertOk()
@@ -360,9 +388,12 @@ class AuthenticationAndVerificationTest extends TestCase
     private function registrationData(string $email): array
     {
         return [
-            'student_id_number' => '202600123',
             'first_name' => 'Campus',
             'last_name' => 'Student',
+            'student_level' => 'undergraduate',
+            'college' => 'College of Liberal Arts',
+            'course' => 'Bachelor of Arts in History',
+            'year_level' => 'First year',
             'email' => $email,
             'password' => 'SecurePassword2026',
             'password_confirmation' => 'SecurePassword2026',

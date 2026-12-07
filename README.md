@@ -7,39 +7,42 @@ frontend and a Laravel REST API.
 ## Requirements
 
 - Node.js 20.19+ or 22.12+
-- PHP 8.3+ with OpenSSL, cURL, Fileinfo, Mbstring, PDO MySQL, PDO SQLite,
-  and ZIP enabled
+- XAMPP with PHP 8.3+, MySQL-compatible database service, and PDO MySQL enabled
 - Composer 2
-- MySQL 8+ or MariaDB 10.3+ (including XAMPP's bundled MariaDB)
 
 ## Local setup
 
-1. Configure the local PHP and MySQL runtimes for your machine. Copy
-   `backend/.env.example` to `backend/.env`, set the MySQL username/password,
-   and ensure the `recreo` database exists. Do not commit `backend/.env`.
-2. From `backend`, configure the PHP executable for your terminal. For the
-   PHP 8.4 installation used on this machine, run:
+1. Start XAMPP Control Panel and start its database service. Open
+   `http://localhost/phpmyadmin`, import `backend/database/mysql_schema.sql`,
+   and use the local XAMPP MySQL-compatible service. The script creates the
+   `recreo` database and is for a fresh database; do not import it over an
+   existing database. Copy `backend/.env.example` to `backend/.env`; the
+   default XAMPP settings use `127.0.0.1:3306`, username `root`, and a blank
+   password. Do not commit `backend/.env`.
+2. Add XAMPP's `php` directory (usually `C:\xampp\php`) to your terminal's
+   PATH, then from `backend` run:
    ```powershell
-   $phpDir = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\PHP.PHP.8.4_Microsoft.Winget.Source_8wekyb3d8bbwe"
-   $env:PHPRC = $phpDir
-   $php = Join-Path $phpDir "php.exe"
-   $composer = Join-Path $env:LOCALAPPDATA "Programs\Composer\composer.phar"
-   & $php $composer install
-   & $php artisan key:generate
+   composer install
+   php artisan key:generate
    ```
-   If PHP or Composer is installed elsewhere, update their paths accordingly.
 3. From `frontend`, run `npm install`. For local development, copy
    `.env.example` to `.env.local` and change `VITE_API_PROXY_TARGET` only if
    Laravel is not running at `http://127.0.0.1:8000`.
-4. In a backend terminal where `$php` points to PHP, start the API with
-   `& $php artisan serve --host=127.0.0.1 --port=8000`.
+4. In a PowerShell backend terminal, start the API with `.\serve.ps1`.
+   This enables PHP CLI OPcache for the Laravel development server when the
+   active PHP installation includes `php_opcache.dll`, avoiding repeated PHP
+   compilation on API requests. `composer run dev` uses this optimized server
+   on Windows as well. Restart the server after changing `.env` values.
 5. In another terminal, start the frontend with
    `npm run dev -- --host 127.0.0.1`.
-6. In another backend terminal, run `& $php artisan schedule:work` so expired
+6. In another backend terminal, run `php artisan schedule:work` so expired
    seller unlock requests are processed automatically.
 7. Open the Vite URL and visit `/health` to check the API and MySQL connection.
-   In production, configure Laravel's scheduler to run `schedule:run` every
-   minute.
+   That frontend status page calls `/api/health`, which checks MySQL. The
+   backend `/health` URL is a lightweight application liveness probe for
+   monitors and does not open a database connection. In production, run
+   `php artisan optimize` during deployment and configure Laravel's scheduler
+   to run `schedule:run` every minute.
 
 ## Production configuration (Phase 12, Step 1)
 
@@ -86,8 +89,9 @@ for production and rebuild the frontend with its production API URL.
   restrict access, set retention, and periodically test a restore into an
   isolated environment. Verify restored COR documents remain private and
   accessible to authorized users.
-- The scheduler expires unanswered seller unlock requests every minute.
-  Configure one reliable scheduler invocation per minute using
+- The scheduler expires unanswered seller unlock requests every minute and
+  checks meetup and unread-message reminders every 15 minutes. Configure one
+  reliable scheduler invocation per minute using
   `php artisan schedule:run` (or a persistent `php artisan schedule:work`
   process). The task uses `withoutOverlapping`; if multiple instances may run
   the scheduler, configure a shared cache/lock store for all of them. The
@@ -108,8 +112,8 @@ for production and rebuild the frontend with its production API URL.
 
 ## Release smoke tests (Phase 12, Step 3)
 
-Before a release, run the backend test suite and PHP formatter check from
-`backend`, plus `npm run lint` and `npm run build` from `frontend`. On the
+Before a release, run the PHP formatter check from `backend`, plus
+`npm run lint` and `npm run build` from `frontend`. On the
 deployment's allowed frontend origin, smoke-test `/health`, public marketplace
 loading, sign-in and registration form labels, the guest redirect from
 `/notifications`, and the marketplace at a mobile viewport. Confirm there are
@@ -122,10 +126,11 @@ transaction-dispute resolution. Confirm the scheduled unlock-expiry task runs
 and that file/database backups can be restored. Do not use real student
 accounts or COR documents for release testing.
 
-The local release checks cover automated backend scenarios and public,
-unauthenticated browser screens. Authenticated browser checks and restore tests
-require a provisioned staging environment; complete them before a production
-launch.
+Authenticated browser checks and restore tests require a provisioned staging
+environment; complete them before a production launch. The backend PHPUnit
+suite loads `database/mysql_schema.sql` into the isolated `recreo_test` database
+and does not use Laravel migrations. Never point the test harness at the real
+`recreo` database.
 
 ## Database schema (Phase 2)
 
@@ -139,15 +144,26 @@ through restrictive foreign keys.
 The configured seller unlock-response window is stored in
 `platform_settings` and defaults to 24 hours.
 
-Run `& $php artisan migrate` from `backend` to apply the migrations. This adds
-tables to the configured database and does not reset or erase existing data.
-The default seeder does not create sample users.
+`backend/database/mysql_schema.sql` is the MySQL schema. It creates the tables,
+indexes, foreign keys, integrity triggers, and default platform setting.
+Import it into MySQL, then configure the `DB_*` values in `backend/.env`. PHP
+migrations are not used; database changes use SQL files. The default seeder
+does not create sample users.
+
+For an existing database using a single hierarchical `categories` table, run
+`backend/database/sql/migrations/split_categories_and_subcategories.sql` once
+to move subcategories to their own table while preserving listing references.
+For an existing listings table, back it up and run
+`backend/database/sql/migrations/add_listing_quantity.sql` once to add stock
+counts; existing sold listings are set to zero remaining units.
 
 ## Authentication and student verification (Phase 3)
 
-Run the additive migrations with `& $php artisan migrate`; do not use
-`migrate:fresh` on a database containing data. Student registration currently
-accepts the `WMSU_EMAIL_DOMAIN` value from `backend/.env` (default
+The SQL setup file already includes the student email-verification columns.
+For an existing database with earlier schema, back it up and run
+`backend/database/mysql_remove_student_id_number.sql` once to remove the old
+student ID column. Student
+registration currently accepts the `WMSU_EMAIL_DOMAIN` value from `backend/.env` (default
 `wmsu.edu.ph`). Confirm the official student email domain before production.
 COR uploads are limited by `COR_MAX_FILE_SIZE_KILOBYTES` (default 10 MB) and
 are stored on Laravel's private `local` disk, not in the public web directory.
@@ -172,7 +188,7 @@ Account security settings. `MAIL_MAILER=log` writes message contents to the
 Laravel log instead of delivering them.
 
 Create the initial administrator from the backend terminal with
-`& $php artisan recreo:bootstrap-super-admin`. The command prompts for
+`php artisan recreo:bootstrap-super-admin`. The command prompts for
 the account email and password; it cannot be called through the public API.
 Verification review endpoints require an active verification administrator or
 Super Admin session. COR submission is unavailable until an academic year is
@@ -194,7 +210,7 @@ resolve reports, and inspect audit logs. Super Admin operations are enforced
 by server-side role middleware, not only hidden in the interface.
 
 Create the initial Super Admin with
-`& $php artisan recreo:bootstrap-super-admin` when no active Super Admin
+`php artisan recreo:bootstrap-super-admin` when no active Super Admin
 exists. Existing Super Admins can create Verification Admin accounts and
 transfer the Super Admin role; transfer keeps a single active Super Admin.
 Academic-year date overlaps and deleting categories/years with dependent data
@@ -214,10 +230,9 @@ For local PHP uploads, set `upload_max_filesize` to at least `5M` and
 `post_max_size` to at least `65M` so a listing with twelve 5 MB photos plus
 multipart form data fits within PHP's request limit.
 
-Run `& $php artisan db:seed` to add any missing standard marketplace
-categories and subcategories. The seeder is additive and does not create
-accounts or remove existing categories. For local development, create the
-public image URL link once with `& $php artisan storage:link`. Listing photos
+Marketplace categories and subcategories are loaded from SQL in
+`mysql_schema.sql`; no PHP database seeder is required. For local development,
+create the public image URL link once with `php artisan storage:link`. Listing photos
 use `LISTING_IMAGE_DISK=public` by default; production can point this setting at
 a configured S3-compatible disk. COR documents continue to use Laravel's
 private local disk and are not exposed through listing image storage.
@@ -236,7 +251,16 @@ filters, minimum and maximum PHP price, condition, sorting, and pagination.
 or `price_desc`), and `page`. Selecting a parent category includes its
 subcategories; selecting a subcategory narrows the results further. Results
 are limited to 12 per page and include pagination metadata alongside the
-`listings` array. Only listings with `available` status are returned.
+`listings` array. Available listings are returned, with a completed sale
+visible for up to 10 minutes after completion.
+
+Signed-in students can save available listings and named searches. The
+marketplace displays popular categories, public campus meetup locations, and
+recommendations ranked from saved-search matches, saved-item categories,
+selected program, and campus listing popularity. Program matching uses the
+program selected at signup; COR review does not independently verify the
+student's program. Recommendations exclude the student's own saved items and
+listings from users involved in a block.
 
 ## Private messaging (Phase 7)
 
@@ -246,8 +270,13 @@ Conversations are shared only with the buyer and listing seller; users cannot
 message themselves or access another student's conversation. Starting a
 conversation requires an active account and an available listing. Messages are
 limited to 2,000 characters, unread messages are marked when opened, and older
-history and inbox conversations are cursor-paginated. Sign-in is required to
-send or read private messages.
+history and inbox conversations are cursor-paginated. Students can block a
+conversation participant, use quick replies, and receive an unread-message
+reminder. When signed in, students do not see listings from users involved in
+a block in the marketplace, listing details, favorites, recommendations, or
+another seller's public listing section. Blocking disables messaging but does
+not cancel or hide an active transaction from its participants.
+Sign-in is required to send or read private messages.
 
 ## Transaction and meetup coordination (Phase 8)
 
@@ -256,8 +285,11 @@ The listing is reserved while the request is active. Buyer and seller propose
 or confirm the same future meetup date, time, and public location before the
 listing is locked for handoff. Both participants must confirm completion before
 the listing is marked sold; either can cancel before completion, which releases
-the listing. Transaction activity is retained for participants. Disputes and
-the configurable seller-unlock response workflow are handled in Phase 9.
+the listing. Transaction activity is retained for participants. Meetup
+reminders are sent 24 hours and 2 hours before the scheduled time. Participants
+can record a payment method and each confirm payment status. RECREO coordinates
+the exchange but does not process or guarantee payment. Disputes and the
+configurable seller-unlock response workflow are handled in Phase 9.
 
 ## Disputes and seller unlock requests (Phase 9)
 
@@ -286,7 +318,9 @@ review of the other participant, with an optional comment up to 1,000
 characters. Reviews cannot be edited or submitted for cancelled, disputed, or
 active transactions. Participants can view both reviews on the completed
 transaction. Marketplace listings display the seller's average rating and
-review count; sellers with no reviews are identified as not yet rated.
+review count; sellers with no reviews are identified as not yet rated. Public
+seller profiles also show current student verification, completed sales and
+purchases, cancellations, repeat-seller status, and visible reviews.
 
 ## Student notifications (Phase 11)
 
@@ -295,10 +329,53 @@ open related messages, transactions, or account details, mark items read, and
 mark all notifications read. The inbox is cursor-paginated and displays the
 unread count. New messages, transaction updates, received reviews, and COR
 review decisions create notifications. The notification APIs require an active
-account and only expose or update that account's notifications. Email delivery
-is used only for the existing email-verification and password-reset flows.
+account and only expose or update that account's notifications. Transaction
+events, new reports, and COR submissions also send email alerts to the
+appropriate transaction participant or active admins. Email content avoids
+including COR documents, report evidence, private notes, or MFA secrets.
+
+## Security and operations
+
+Admin MFA is deferred to the final phase and is not required for sign-in.
+Nullable MFA schema fields are present but no enrollment or verification flow
+is active. Enable the PHP GD extension in backend runtimes: uploaded
+listing photos are decoded and re-encoded as JPEG, which strips metadata and
+enforces an 8,192-pixel side limit and a 16-megapixel limit. Keep the `local`
+storage disk private; COR documents and report evidence are available only
+through authorized API endpoints. Meetup-dispute evidence is available to both
+transaction participants and authorized admins; unrelated students cannot
+retrieve it.
+
+GitHub Actions runs the backend suite against an isolated MySQL `recreo_test`
+service, checks PHP formatting, and runs frontend lint and production build.
+It also runs the Playwright public landing-page smoke test. The test schema
+loader refuses to connect to any database other than `recreo_test`.
+
+For an existing database, back it up and compare its schema with
+`backend/database/mysql_schema.sql` before deploying. SQL upgrade files are
+provided for security and moderation, meetup safety, payment and handoff,
+communication safety, trust moderation, campus discovery, and reported listing
+content removal in
+`backend/database/mysql_phase_*_upgrade.sql`. Apply only the upgrades the
+database needs, in that order. Some upgrades overlap intentionally and check
+for existing schema objects. Fresh installs should use
+`backend/database/mysql_schema.sql`; do not import it over an existing database.
+
+Run the release smoke checks from PowerShell after deploying the frontend and
+API:
+
+```powershell
+$env:FRONTEND_URL = 'https://market.example.edu'
+$env:API_URL = 'https://api.example.edu'
+./scripts/smoke-test.ps1
+```
+
+The scheduler must run every minute for seller unlock expirations and meetup
+reminders. Check both commands in staging with test data; do not use production
+records for a manual smoke test.
 
 ## Tests
 
 - Frontend: `npm run lint` and `npm run build` (from `frontend`)
-- Backend: `& $php artisan test` (from `backend`, after setting `$php` as above)
+- Backend PHPUnit: `php artisan test --compact` from `backend` after configuring
+  a MySQL `recreo_test` database and enabling GD.

@@ -17,22 +17,20 @@ use App\Models\TransactionEvent;
 use App\Models\User;
 use App\Models\Verification;
 use App\Models\VerificationAttempt;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminDashboardTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->withHeader('Origin', 'http://localhost:5173');
     }
 
-    public function test_verification_admin_can_access_review_dashboard_but_not_super_admin_tools(): void
+    public function test_sub_admin_can_moderate_marketplace_but_not_manage_system_settings_or_accounts(): void
     {
         $admin = $this->createAdmin('verification_admin');
 
@@ -40,19 +38,103 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('role', 'verification_admin')
             ->assertJsonMissingPath('total_students')
-            ->assertJsonMissingPath('monthly_analytics');
+            ->assertJsonCount(6, 'monthly_analytics');
 
         $this->getJson('/api/auth/admin/verifications')->assertOk();
+        $this->getJson('/api/auth/admin/reports')->assertOk();
+        $this->getJson('/api/auth/admin/disputes')->assertOk();
+        $this->getJson('/api/auth/admin/reviews')->assertOk();
+        $this->getJson('/api/auth/admin/listings')->assertOk();
         $this->getJson('/api/auth/admin/students')->assertForbidden();
         $this->getJson('/api/auth/admin/academic-years')->assertForbidden();
         $this->getJson('/api/auth/admin/categories')->assertForbidden();
+        $this->getJson('/api/auth/admin/campus-locations')->assertForbidden();
+        $this->postJson('/api/auth/admin/campus-locations', [
+            'name' => 'North Campus Hall',
+            'zone' => 'North Campus',
+        ])->assertForbidden();
         $this->getJson('/api/auth/admin/admins')->assertForbidden();
-        $this->getJson('/api/auth/admin/reports')->assertForbidden();
         $this->getJson('/api/auth/admin/platform-settings')->assertForbidden();
         $this->patchJson('/api/auth/admin/platform-settings', [
             'seller_unlock_response_hours' => 48,
         ])->assertForbidden();
         $this->getJson('/api/auth/admin/audit-logs')->assertForbidden();
+    }
+
+    public function test_admin_listing_moderation_includes_ordered_listing_photos(): void
+    {
+        $admin = $this->createAdmin('verification_admin');
+        $seller = User::factory()->create();
+        $category = Category::query()->create(['category_name' => 'Textbooks']);
+        $imageDisk = (string) config('campus.listing_image_disk', 'public');
+        Storage::fake($imageDisk);
+
+        $listing = Listing::query()->create([
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'title' => 'Moderation photo listing',
+            'description' => 'A textbook with a visible photo.',
+            'price' => '250.00',
+            'condition_rating' => 2,
+            'listing_status' => 'available',
+        ]);
+        ListingImage::query()->create([
+            'listing_id' => $listing->id,
+            'image_url' => 'listings/'.$seller->id.'/'.$listing->id.'/second.jpg',
+            'position' => 1,
+        ]);
+        ListingImage::query()->create([
+            'listing_id' => $listing->id,
+            'image_url' => 'listings/'.$seller->id.'/'.$listing->id.'/first.jpg',
+            'position' => 0,
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/auth/admin/listings')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Moderation photo listing')
+            ->assertJsonPath('data.0.images.0.position', 0);
+
+        $this->assertStringEndsWith(
+            'listings/'.$seller->id.'/'.$listing->id.'/first.jpg',
+            $response->json('data.0.images.0.public_url'),
+        );
+    }
+
+    public function test_super_admin_can_add_and_deactivate_campus_meetup_locations(): void
+    {
+        $admin = $this->createAdmin('super_admin');
+
+        $this->actingAs($admin)->postJson('/api/auth/admin/campus-locations', [
+            'name' => 'North Campus Hall',
+            'zone' => 'North Campus',
+            'description' => 'Meet in the public entrance area.',
+        ])->assertCreated();
+        $this->postJson('/api/auth/admin/campus-locations', [
+            'name' => 'North Campus Hall',
+            'zone' => 'North Campus',
+        ])->assertConflict();
+
+        $location = DB::table('campus_locations')->where('name', 'North Campus Hall')->first();
+        $this->assertNotNull($location);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'campus_location_created',
+            'target_type' => 'campus_location',
+            'target_id' => $location->id,
+        ]);
+        $this->actingAs($admin)->getJson('/api/auth/admin/campus-locations')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'North Campus Hall', 'zone' => 'North Campus']);
+        $this->actingAs($admin)->patchJson('/api/auth/admin/campus-locations/'.$location->id, [
+            'is_active' => false,
+        ])->assertOk();
+        $this->getJson('/api/auth/campus-meetup-locations')
+            ->assertOk()
+            ->assertJsonMissing(['name' => 'North Campus Hall']);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'campus_location_deactivated',
+            'target_type' => 'campus_location',
+            'target_id' => $location->id,
+        ]);
     }
 
     public function test_verification_admin_dashboard_shows_only_their_cor_review_totals(): void
@@ -101,7 +183,36 @@ class AdminDashboardTest extends TestCase
             ->assertJsonPath('reviews_by_admin', 1)
             ->assertJsonPath('approvals_by_admin', 1)
             ->assertJsonPath('rejections_by_admin', 0)
-            ->assertJsonMissingPath('total_students');
+            ->assertJsonMissingPath('total_students')
+            ->assertJsonPath('pending_reports', 0)
+            ->assertJsonPath('pending_disputes', 0)
+            ->assertJsonPath('active_listings', 0)
+            ->assertJsonCount(6, 'monthly_analytics');
+    }
+
+    public function test_pending_verification_queue_includes_student_profile_photo_url(): void
+    {
+        $admin = $this->createAdmin('verification_admin');
+        $academicYear = AcademicYear::query()->create([
+            'academic_year' => '2026-2027',
+            'start_date' => '2026-07-01',
+            'end_date' => '2027-06-30',
+            'is_current' => true,
+        ]);
+        $student = User::factory()->create([
+            'profile_photo_path' => 'profile-photos/pending-student.jpg',
+        ]);
+        Verification::query()->create([
+            'user_id' => $student->id,
+            'academic_year_id' => $academicYear->id,
+            'cor_file_path' => 'cor/'.$student->id.'/document.pdf',
+            'submission_status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($admin)->getJson('/api/auth/admin/verifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.user.profile_photo_url', $student->profilePhotoUrl());
     }
 
     public function test_super_admin_dashboard_includes_six_month_student_and_listing_analytics(): void
@@ -296,29 +407,21 @@ class AdminDashboardTest extends TestCase
             'category_name' => 'Books',
         ])->assertUnprocessable();
 
-        $child = $this->postJson('/api/auth/admin/categories', [
-            'parent_category_id' => $root['id'],
-            'category_name' => 'Engineering',
-        ])->assertCreated()->json('category');
+        $child = $this->postJson('/api/auth/admin/subcategories', [
+            'category_id' => $root['id'],
+            'subcategory_name' => 'Engineering',
+        ])->assertCreated()->json('subcategory');
 
-        $this->postJson('/api/auth/admin/categories', [
-            'parent_category_id' => $child['id'],
-            'category_name' => 'Engineering books',
-        ])->assertUnprocessable()->assertJsonValidationErrors('parent_category_id');
-
-        $this->patchJson('/api/auth/admin/categories/'.$root['id'], [
-            'parent_category_id' => $child['id'],
-        ])->assertUnprocessable();
+        $this->postJson('/api/auth/admin/subcategories', [
+            'category_id' => $root['id'],
+            'subcategory_name' => 'Engineering',
+        ])->assertUnprocessable()->assertJsonValidationErrors('subcategory_name');
 
         $otherRoot = $this->postJson('/api/auth/admin/categories', [
             'category_name' => 'Supplies',
         ])->assertCreated()->json('category');
-        $this->patchJson('/api/auth/admin/categories/'.$root['id'], [
-            'parent_category_id' => $otherRoot['id'],
-        ])->assertUnprocessable();
-
-        $this->patchJson('/api/auth/admin/categories/'.$child['id'], [
-            'category_name' => 'Engineering books',
+        $this->patchJson('/api/auth/admin/subcategories/'.$child['id'], [
+            'subcategory_name' => 'Engineering books',
         ])->assertOk();
 
         $this->deleteJson('/api/auth/admin/categories/'.$root['id'])->assertConflict();
@@ -328,18 +431,20 @@ class AdminDashboardTest extends TestCase
     public function test_super_admin_can_manage_students_reports_and_admin_accounts(): void
     {
         $admin = $this->createAdmin('super_admin');
-        $student = User::factory()->create();
+        $student = User::factory()->create([
+            'profile_photo_path' => 'profile-photos/student.jpg',
+        ]);
 
-        $this->actingAs($admin)->getJson('/api/auth/admin/students?search='.$student->student_id_number)
+        $this->actingAs($admin)->getJson('/api/auth/admin/students?search='.$student->email)
             ->assertOk()
-            ->assertJsonPath('data.0.id', $student->id);
+            ->assertJsonPath('data.0.id', $student->id)
+            ->assertJsonPath('data.0.profile_photo_url', $student->profilePhotoUrl());
 
         $this->patchJson('/api/auth/admin/students/'.$student->id, ['account_status' => 'suspended'])
             ->assertOk()
             ->assertJsonPath('student.account_status', 'suspended');
 
         $this->postJson('/api/auth/admin/admins', [
-            'student_id_number' => 'ADM-10001',
             'first_name' => 'Review',
             'last_name' => 'Admin',
             'email' => 'review@wmsu.edu.ph',
@@ -463,6 +568,21 @@ class AdminDashboardTest extends TestCase
             'rating' => 5,
             'comment' => 'Great buyer.',
         ]);
+        $adminId = Admin::query()->where('user_id', $admin->id)->value('id');
+        DB::table('review_moderation_history')->insert([
+            'review_id' => $review->id,
+            'admin_id' => $adminId,
+            'action' => 'hidden',
+            'reason' => 'Test moderation history cleanup.',
+            'created_at' => now(),
+        ]);
+        DB::table('listing_moderation_history')->insert([
+            'listing_id' => $listing->id,
+            'admin_id' => $adminId,
+            'action' => 'archived',
+            'reason' => 'Test listing moderation history cleanup.',
+            'created_at' => now(),
+        ]);
         $report = Report::query()->create([
             'reporter_id' => $buyer->id,
             'reported_user_id' => $student->id,
@@ -513,6 +633,8 @@ class AdminDashboardTest extends TestCase
         ] as [$table, $id]) {
             $this->assertDatabaseMissing($table, ['id' => $id]);
         }
+        $this->assertDatabaseMissing('review_moderation_history', ['review_id' => $review->id]);
+        $this->assertDatabaseMissing('listing_moderation_history', ['listing_id' => $listing->id]);
         $this->assertDatabaseHas('listings', [
             'id' => $buyerListing->id,
             'listing_status' => 'available',

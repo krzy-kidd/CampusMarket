@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Review extends Model
 {
@@ -15,6 +16,10 @@ class Review extends Model
         'reviewed_user_id',
         'rating',
         'comment',
+        'moderation_status',
+        'moderated_by',
+        'moderation_reason',
+        'moderated_at',
         'created_at',
     ];
 
@@ -23,6 +28,7 @@ class Review extends Model
         return [
             'rating' => 'integer',
             'created_at' => 'datetime',
+            'moderated_at' => 'datetime',
         ];
     }
 
@@ -39,5 +45,15 @@ class Review extends Model
     public function reviewedUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_user_id');
+    }
+
+    public function moderator(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'moderated_by');
+    }
+
+    public function moderationHistory(): HasMany
+    {
+        return $this->hasMany(ReviewModerationHistory::class);
     }
 }

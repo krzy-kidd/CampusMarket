@@ -9,6 +9,10 @@ class Report extends Model
 {
     public $timestamps = false;
 
+    protected $hidden = ['evidence_path'];
+
+    protected $appends = ['has_evidence'];
+
     protected $fillable = [
         'reporter_id',
         'reported_user_id',
@@ -16,6 +20,8 @@ class Report extends Model
         'transaction_id',
         'reason',
         'description',
+        'evidence_path',
+        'is_transaction_dispute',
         'report_status',
         'resolution_notes',
         'created_at',
@@ -27,7 +33,13 @@ class Report extends Model
         return [
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
+            'is_transaction_dispute' => 'boolean',
         ];
+    }
+
+    public function getHasEvidenceAttribute(): bool
+    {
+        return $this->evidence_path !== null;
     }
 
     public function reporter(): BelongsTo

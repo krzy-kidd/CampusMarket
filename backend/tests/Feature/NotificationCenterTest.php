@@ -9,13 +9,10 @@ use App\Models\Message;
 use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class NotificationCenterTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -90,7 +87,7 @@ class NotificationCenterTest extends TestCase
     {
         $buyer = User::factory()->create();
         $seller = User::factory()->create();
-        $category = Category::query()->create(['category_name' => 'Textbooks']);
+        $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
         $listing = Listing::query()->create([
             'seller_id' => $seller->id,
             'category_id' => $category->id,
@@ -151,7 +148,7 @@ class NotificationCenterTest extends TestCase
         $user = User::factory()->create();
         $seller = User::factory()->create();
         $otherUser = User::factory()->create();
-        $category = Category::query()->create(['category_name' => 'Textbooks']);
+        $category = Category::query()->firstOrCreate(['category_name' => 'Textbooks']);
         $listing = Listing::query()->create([
             'seller_id' => $seller->id,
             'category_id' => $category->id,

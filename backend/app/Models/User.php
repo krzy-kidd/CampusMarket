@@ -13,11 +13,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 use Throwable;
 
 #[Fillable([
-    'student_id_number',
     'first_name',
     'last_name',
     'email',
@@ -27,6 +27,7 @@ use Throwable;
     'year_level',
     'section',
     'account_status',
+    'profile_photo_path',
 ])]
 #[Hidden([
     'password',
@@ -34,6 +35,7 @@ use Throwable;
     'email_verification_code_hash',
     'email_verification_code_expires_at',
     'email_verification_code_attempts',
+    'profile_photo_path',
 ])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -109,6 +111,16 @@ class User extends Authenticatable implements MustVerifyEmail
                 ->where('academic_year_id', $academicYearId)
                 ->where('submission_status', 'approved')
                 ->exists();
+    }
+
+    public function profilePhotoUrl(): ?string
+    {
+        if (! $this->profile_photo_path) {
+            return null;
+        }
+
+        return Storage::disk((string) config('campus.listing_image_disk', 'public'))
+            ->url($this->profile_photo_path);
     }
 
     public function listings(): HasMany

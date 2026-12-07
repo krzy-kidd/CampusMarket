@@ -3,11 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Models\Listing;
-use App\Models\Notification;
 use App\Models\Transaction;
 use App\Models\TransactionEvent;
+use App\Models\User;
+use App\Notifications\TransactionUpdateEmail;
+use App\Support\SqlFile;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class ExpireSellerUnlockRequests extends Command
 {
@@ -45,11 +48,13 @@ class ExpireSellerUnlockRequests extends Command
                             ->whereKey($transaction->listing_id)
                             ->lockForUpdate()
                             ->firstOrFail();
-                        $transaction->update([
-                            'transaction_status' => 'cancelled',
+                        SqlFile::execute('transactions/cancel', [
+                            'transaction_id' => $transaction->id,
+                            'cancelled_at' => now(),
                             'cancellation_reason' => 'The buyer did not respond to the seller unlock request before the response deadline.',
+                            'preserve_cancellation_requested_at' => false,
                         ]);
-                        $listing->update(['listing_status' => 'available']);
+                        SqlFile::execute('transactions/release_listing', ['listing_id' => $listing->id]);
                         TransactionEvent::query()->create([
                             'transaction_id' => $transaction->id,
                             'actor_id' => null,
@@ -58,7 +63,7 @@ class ExpireSellerUnlockRequests extends Command
                             'created_at' => now(),
                         ]);
                         foreach ([$transaction->buyer_id, $transaction->seller_id] as $userId) {
-                            Notification::query()->create([
+                            SqlFile::execute('notifications/insert', [
                                 'user_id' => $userId,
                                 'notification_type' => 'transaction_update',
                                 'message' => 'The buyer did not respond before the deadline. The transaction was cancelled and the listing released.',
@@ -72,6 +77,13 @@ class ExpireSellerUnlockRequests extends Command
 
                     if ($expired) {
                         $expiredCount++;
+                        foreach ([$candidate->buyer_id, $candidate->seller_id] as $userId) {
+                            try {
+                                User::query()->find($userId)?->notify(new TransactionUpdateEmail('A seller unlock request expired and the transaction was cancelled.'));
+                            } catch (Throwable $exception) {
+                                report($exception);
+                            }
+                        }
                     }
                 }
             });

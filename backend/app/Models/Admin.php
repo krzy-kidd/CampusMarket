@@ -8,11 +8,25 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Admin extends Model
 {
+    protected $hidden = [
+        'mfa_secret',
+        'mfa_recovery_codes',
+    ];
+
     protected $fillable = [
         'user_id',
         'role',
         'account_status',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'mfa_secret' => 'encrypted',
+            'mfa_recovery_codes' => 'array',
+            'mfa_enabled_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {

@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Admin;
+use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\WmsuAcademicCatalog;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Laravel\Sanctum\TransientToken;
 use Throwable;
 
@@ -25,34 +29,18 @@ class AuthController extends Controller
             'email' => Str::lower(trim((string) $request->input('email'))),
         ]);
 
-        $studentIdNumber = $request->input('student_id_number');
-        if (is_string($studentIdNumber) && preg_match('/\A\d{4}-?\d{5}\z/', $studentIdNumber) === 1) {
-            $request->merge([
-                'student_id_number' => str_replace('-', '', $studentIdNumber),
-            ]);
-        }
+        $studentLevel = (string) $request->input('student_level', '');
+        $college = (string) $request->input('college', '');
+        $course = (string) $request->input('course', '');
+        $courseOptions = WmsuAcademicCatalog::courseOptions($studentLevel, $college);
+        $validCourseValues = array_column($courseOptions, 'value');
+        $courseTrack = WmsuAcademicCatalog::durationTrackForCourse($studentLevel, $college, $course);
+        $yearLevels = WmsuAcademicCatalog::undergraduateYearLevels($courseTrack);
 
         $validated = $request->validate([
-            'student_id_number' => [
-                'required',
-                'string',
-                'regex:/\A\d{9}\z/',
-                'unique:users,student_id_number',
-                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
-                    $email = $request->input('email');
-                    if (! is_string($value) || ! is_string($email)) {
-                        return;
-                    }
-
-                    $emailUsername = Str::before($email, '@');
-                    if (
-                        preg_match('/\A[a-z]+(\d{9})\z/i', $emailUsername, $matches) !== 1
-                        || ! hash_equals($matches[1] ?? '', $value)
-                    ) {
-                        $fail('The student ID number must match the 9-digit number in your WMSU email address.');
-                    }
-                },
-            ],
+            'student_level' => ['required', Rule::in(WmsuAcademicCatalog::levels())],
+            'college' => ['required', 'string', 'max:150', Rule::in(WmsuAcademicCatalog::collegesForLevel($studentLevel))],
+            'course' => ['required', 'string', 'max:150', Rule::in($validCourseValues)],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'email' => [
@@ -62,16 +50,22 @@ class AuthController extends Controller
                 'ends_with:@'.config('campus.wmsu_email_domain'),
                 'unique:users,email',
             ],
-            'college' => ['nullable', 'string', 'max:150'],
-            'course' => ['nullable', 'string', 'max:150'],
-            'year_level' => ['nullable', 'string', 'max:25'],
+            'year_level' => [
+                Rule::requiredIf($studentLevel === 'undergraduate'),
+                'nullable',
+                'string',
+                'max:25',
+                Rule::in($yearLevels),
+            ],
             'section' => ['nullable', 'string', 'max:50'],
             'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
         ]);
 
+        unset($validated['student_level']);
+
         $user = User::create($validated);
 
-        Auth::login($user);
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
         $verificationEmailSent = false;
         if ($this->emailDeliveryConfigured()) {
@@ -103,17 +97,26 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials)) {
+        if (! Auth::guard('web')->attempt($credentials)) {
+            $this->recordFailedAdminLogin($credentials['email']);
+
             return response()->json([
                 'message' => 'The supplied credentials are invalid.',
             ], 422);
         }
 
-        $user = $request->user();
+        $user = Auth::guard('web')->user();
 
         if ($user->account_status !== 'active'
             || ($user->admin && ! $user->admin->isActiveVerificationAdmin())) {
-            Auth::logout();
+            if ($user->admin) {
+                $this->recordAdminSecurityEvent($user->admin, 'admin_login_blocked');
+            }
+            Auth::guard('web')->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
 
             return response()->json([
                 'message' => 'This account is not active. Contact a campus administrator for assistance.',
@@ -270,6 +273,8 @@ class AuthController extends Controller
                 'password' => Hash::make($password),
                 'remember_token' => Str::random(60),
             ])->save();
+            $user->tokens()->delete();
+            DB::table('sessions')->where('user_id', $user->getAuthIdentifier())->delete();
 
             event(new PasswordReset($user));
         });
@@ -289,23 +294,26 @@ class AuthController extends Controller
             ->where('is_current', true)
             ->first(['id', 'academic_year']);
 
-        $verification = $currentAcademicYear
+        $verificationStatuses = $currentAcademicYear
             ? $user->verifications()
                 ->where('academic_year_id', $currentAcademicYear->id)
-                ->first(['submission_status'])
-            : null;
+                ->pluck('submission_status')
+            : collect();
 
         return [
             'id' => $user->id,
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'email' => $user->email,
+            'profile_photo_url' => $user->profilePhotoUrl(),
             'email_verified' => $user->hasVerifiedEmail(),
             'account_status' => $user->account_status,
             'admin_role' => $user->admin?->isActiveVerificationAdmin() ? $user->admin->role : null,
             'current_academic_year' => $currentAcademicYear?->academic_year,
-            'verification_status' => $verification?->submission_status ?? 'not_submitted',
-            'is_verified_for_current_year' => $user->isVerifiedForCurrentAcademicYear(),
+            'verification_status' => $verificationStatuses->first() ?? 'not_submitted',
+            'is_verified_for_current_year' => $user->hasVerifiedEmail()
+                && $user->account_status === 'active'
+                && $verificationStatuses->contains('approved'),
         ];
     }
 
@@ -339,5 +347,27 @@ class AuthController extends Controller
         }
 
         return ($username === '') === ($password === '');
+    }
+
+    private function recordFailedAdminLogin(string $email): void
+    {
+        $admin = Admin::query()
+            ->whereHas('user', fn ($query) => $query->where('email', $email))
+            ->first();
+
+        if ($admin !== null) {
+            $this->recordAdminSecurityEvent($admin, 'admin_login_failed');
+        }
+    }
+
+    private function recordAdminSecurityEvent(Admin $admin, string $action): void
+    {
+        AuditLog::query()->create([
+            'admin_id' => $admin->id,
+            'action' => $action,
+            'target_type' => 'admin',
+            'target_id' => $admin->id,
+            'created_at' => now(),
+        ]);
     }
 }

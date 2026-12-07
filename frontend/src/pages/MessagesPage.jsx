@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Button, FormField, TextArea } from '../components/ui.jsx'
-import api from '../lib/api.js'
+import api, { getCachedGet } from '../lib/api.js'
+import { formatDateTime as formatMessageDate, formatPrice } from '../lib/formatters.js'
+import { getErrorMessage } from '../lib/http.js'
+import useVisiblePolling from '../lib/useVisiblePolling.js'
 
 const STATUS_LABELS = {
   pending_agreement: 'Awaiting meetup confirmation',
@@ -11,24 +14,12 @@ const STATUS_LABELS = {
   disputed: 'Under review',
 }
 
-function getErrorMessage(error) {
-  const validationErrors = Object.values(error.response?.data?.errors || {}).flat()
-  return validationErrors[0] || error.response?.data?.message || error.message
-}
-
-function formatMessageDate(date) {
-  return new Intl.DateTimeFormat('en-PH', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(date))
-}
-
-function formatPrice(price) {
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-  }).format(Number(price))
-}
+const QUICK_REPLIES = [
+  'Would you be available to meet at a public campus spot? Please suggest a time.',
+  'I can meet at the Main Library Entrance. What date and time work for you?',
+  'Could we reschedule? Please suggest another public campus location, date, and time.',
+  'Can you confirm the item condition and what is included?',
+]
 
 function signInFor(returnTo, navigate) {
   navigate('/login', { replace: true, state: { returnTo } })
@@ -37,10 +28,10 @@ function signInFor(returnTo, navigate) {
 export function MessagesPage() {
   const navigate = useNavigate()
   const { adminPreview = false } = useOutletContext() || {}
-  const [conversations, setConversations] = useState([])
-  const [nextCursor, setNextCursor] = useState(null)
+  const [conversations, setConversations] = useState(() => getCachedGet('/api/auth/conversations')?.data?.conversations || [])
+  const [nextCursor, setNextCursor] = useState(() => getCachedGet('/api/auth/conversations')?.data?.next_cursor || null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !getCachedGet('/api/auth/conversations'))
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -63,6 +54,15 @@ export function MessagesPage() {
       })
     return () => { active = false }
   }, [navigate, reloadKey])
+
+  useVisiblePolling(async (signal) => {
+    const { data } = await api.get('/api/auth/conversations', { cache: false, signal })
+    setConversations((current) => {
+      const existing = new Map(current.map((conversation) => [conversation.id, conversation]))
+      for (const conversation of data.conversations) existing.set(conversation.id, conversation)
+      return [...existing.values()].sort((left, right) => new Date(right.updated_at || right.last_message?.sent_at || 0) - new Date(left.updated_at || left.last_message?.sent_at || 0))
+    })
+  }, 15000, 'conversation-list')
 
   function retry() {
     setError('')
@@ -127,7 +127,9 @@ export function MessagesPage() {
                 to={`/messages/${conversation.id}`}
               >
                 <span className="conversation-avatar" aria-hidden="true">
-                  {conversation.participant.first_name.slice(0, 1)}
+                  {conversation.participant.profile_photo_url
+                    ? <img src={conversation.participant.profile_photo_url} alt="" />
+                    : conversation.participant.first_name.slice(0, 1)}
                 </span>
                 <span className="conversation-copy">
                   <span className="conversation-card-heading">
@@ -195,12 +197,13 @@ export function MessageThreadPage() {
 
   useEffect(() => {
     let active = true
-    api.get(`/api/auth/conversations/${conversationId}`)
+    const controller = new AbortController()
+    api.get(`/api/auth/conversations/${conversationId}`, { signal: controller.signal })
       .then(({ data }) => {
         if (!active) return
         shouldScrollToBottom.current = true
         setConversation(data.conversation)
-        setMessages(data.messages)
+        setMessages([...data.messages].sort((left, right) => Number(left.id) - Number(right.id)))
         setNextCursor(data.next_cursor)
         setError('')
         window.dispatchEvent(new CustomEvent('recreo:messages-updated'))
@@ -216,8 +219,30 @@ export function MessageThreadPage() {
       .finally(() => {
         if (active) setLoading(false)
       })
-    return () => { active = false }
+    return () => {
+      active = false
+      controller.abort()
+    }
   }, [conversationId, navigate, reloadKey])
+
+  useVisiblePolling(async (signal) => {
+    if (!conversation) return
+    const { data } = await api.get(`/api/auth/conversations/${conversationId}`, { cache: false, signal })
+    const existingMessageIds = new Set(messages.map((message) => Number(message.id)))
+    const hasNewIncomingMessage = data.messages.some((message) => (
+      Number(message.sender_id) === Number(data.conversation.participant.id)
+      && !existingMessageIds.has(Number(message.id))
+    ))
+    setConversation(data.conversation)
+    setMessages((current) => {
+      const existing = new Map(current.map((message) => [message.id, message]))
+      for (const message of data.messages) existing.set(message.id, message)
+      return [...existing.values()].sort((left, right) => left.id - right.id)
+    })
+    if (hasNewIncomingMessage) {
+      window.dispatchEvent(new CustomEvent('recreo:messages-updated'))
+    }
+  }, 10000, conversationId)
 
   useEffect(() => {
     if (!shouldScrollToBottom.current) return
@@ -234,7 +259,11 @@ export function MessageThreadPage() {
         `/api/auth/conversations/${conversationId}/messages`,
         { params: { cursor: nextCursor } },
       )
-      setMessages((current) => [...data.messages, ...current])
+      setMessages((current) => {
+        const existing = new Map(current.map((message) => [Number(message.id), message]))
+        for (const message of data.messages) existing.set(Number(message.id), message)
+        return [...existing.values()].sort((left, right) => Number(left.id) - Number(right.id))
+      })
       setNextCursor(data.next_cursor)
     } catch (requestError) {
       if (requestError.response?.status === 401) {
@@ -293,6 +322,27 @@ export function MessageThreadPage() {
     }
   }
 
+  async function updateBlock() {
+    if (adminPreview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const path = `/api/auth/conversations/${conversationId}/block`
+      const { data } = conversation.blocked_by_me
+        ? await api.delete(path)
+        : await api.post(path)
+      setConversation((current) => ({ ...current, ...data }))
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        signInFor(`/messages/${conversationId}`, navigate)
+      } else {
+        setError(getErrorMessage(requestError))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading) {
     return <main className="marketplace-shell"><p className="marketplace-loading" role="status">Loading conversation…</p></main>
   }
@@ -323,6 +373,11 @@ export function MessageThreadPage() {
     <main className="marketplace-shell messages-shell">
       <section className="message-thread">
         <header className="message-thread-header">
+          <span className="conversation-avatar" aria-hidden="true">
+            {conversation.participant.profile_photo_url
+              ? <img src={conversation.participant.profile_photo_url} alt="" />
+              : conversation.participant.first_name.slice(0, 1)}
+          </span>
           <div>
             <p className="eyebrow">Conversation about</p>
             <h1>{conversation.listing.title}</h1>
@@ -331,17 +386,24 @@ export function MessageThreadPage() {
               {conversation.listing.listing_status !== 'available' && ' · Listing no longer available'}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setError('')
-              setLoading(true)
-              shouldScrollToBottom.current = true
-              setReloadKey((key) => key + 1)
-            }}
-          >
-            Refresh
-          </Button>
+          <div className="message-thread-header-actions">
+            {!adminPreview && (
+              <Button variant="secondary" disabled={busy} onClick={updateBlock}>
+                {busy ? 'Saving…' : conversation.blocked_by_me ? 'Unblock participant' : 'Block participant'}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setError('')
+                setLoading(true)
+                shouldScrollToBottom.current = true
+                setReloadKey((key) => key + 1)
+              }}
+            >
+              Refresh
+            </Button>
+          </div>
         </header>
         {adminPreview && (
           <p className="account-notice" role="status">
@@ -372,7 +434,7 @@ export function MessageThreadPage() {
               </Button>
             )}
           </div>
-        ) : conversation.current_user_role === 'buyer' && conversation.listing.listing_status === 'available' ? (
+          ) : !conversation.messaging_blocked && conversation.current_user_role === 'buyer' && conversation.listing.listing_status === 'available' ? (
           <div className="conversation-transaction-banner">
             <p>Request to purchase at the listed price of {formatPrice(conversation.listing.price)}.</p>
             {!adminPreview && (
@@ -420,11 +482,27 @@ export function MessageThreadPage() {
           })}
           <div ref={messagesEndRef} />
         </div>
-        {error && <p className="form-error message-form-error" role="alert">{error}</p>}
+          {error && <p className="form-error message-form-error" role="alert">{error}</p>}
+        {conversation.messaging_blocked && !adminPreview && (
+          <p className="account-notice" role="status">
+            Messaging is unavailable in this conversation. Blocking does not change any active transaction; use its report and cancellation options if needed.
+          </p>
+        )}
         {adminPreview ? (
           <p className="conversation-purchase-note">Message composition is disabled in this preview.</p>
-        ) : (
+        ) : conversation.messaging_blocked ? null : (
           <form className="message-compose" onSubmit={sendMessage}>
+            <p className="conversation-purchase-note" role="note">
+              Never share passwords, PINs, one-time codes, or card security codes. RECREO does not process payments; verify any transfer in your own bank or e-wallet app.
+            </p>
+            <div className="message-quick-replies" aria-label="Quick replies">
+              <span>Quick replies</span>
+              {QUICK_REPLIES.map((reply) => (
+                <button key={reply} type="button" onClick={() => setMessageText(reply)}>
+                  {reply}
+                </button>
+              ))}
+            </div>
             <FormField label="Your message">
               <TextArea
                 name="message_text"
@@ -447,4 +525,9 @@ export function MessageThreadPage() {
       </section>
     </main>
   )
+}
+
+export function MessageThreadRoute() {
+  const { conversationId } = useParams()
+  return <MessageThreadPage key={conversationId} />
 }

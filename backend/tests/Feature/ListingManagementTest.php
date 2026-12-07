@@ -7,17 +7,15 @@ use App\Models\Admin;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Models\ListingImage;
+use App\Models\Subcategory;
 use App\Models\User;
 use App\Models\Verification;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ListingManagementTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,7 +32,8 @@ class ListingManagementTest extends TestCase
             'images' => [$this->fakeImage()],
         ])->assertCreated()
             ->assertJsonPath('listing.listing_status', 'available')
-            ->assertJsonPath('listing.category.name', 'Textbooks')
+            ->assertJsonPath('listing.category.name', 'Textbooks and Educational Materials')
+            ->assertJsonPath('listing.subcategory.name', 'Textbooks')
             ->assertJsonPath('listing.seller.is_verified', true)
             ->json('listing');
 
@@ -84,12 +83,31 @@ class ListingManagementTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('images');
 
+        $otherCategory = Category::query()->create(['category_name' => 'Electronics']);
         $this->actingAs($verifiedStudent)->postJson('/api/auth/listings', [
             ...$payload,
-            'category_id' => $category->parent_category_id,
+            'category_id' => $otherCategory->id,
             'images' => [$this->fakeImage()],
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors('category_id');
+            ->assertJsonValidationErrors('subcategory_id');
+    }
+
+    public function test_marketplace_category_endpoint_returns_categories_and_subcategories_separately(): void
+    {
+        $subcategory = $this->createCategory();
+        $category = Category::query()->findOrFail($subcategory->category_id);
+
+        $this->getJson('/api/categories')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $category->id,
+                'category_name' => 'Textbooks and Educational Materials',
+            ])
+            ->assertJsonFragment([
+                'id' => $subcategory->id,
+                'category_id' => $category->id,
+                'subcategory_name' => 'Textbooks',
+            ]);
     }
 
     public function test_listing_title_and_description_limits_are_enforced_on_create_and_update(): void
@@ -161,6 +179,41 @@ class ListingManagementTest extends TestCase
             ->assertJsonValidationErrors('images');
     }
 
+    public function test_listing_images_are_reencoded_as_jpeg_and_invalid_or_oversized_images_are_rejected(): void
+    {
+        $seller = $this->createVerifiedStudent();
+        $category = $this->createCategory();
+        $payload = $this->listingDetails($category);
+
+        $this->actingAs($seller)->postJson('/api/auth/listings', [
+            ...$payload,
+            'images' => [UploadedFile::fake()->createWithContent('bad.png', 'not an image')],
+        ])->assertUnprocessable()->assertJsonValidationErrors('images');
+
+        $this->actingAs($seller)->postJson('/api/auth/listings', [
+            ...$payload,
+            'images' => [UploadedFile::fake()->createWithContent(
+                'large.jpg',
+                hex2bin('ffd8ffc00011080fa00fa103011100021101031101ffd9'),
+            )],
+        ])->assertUnprocessable()->assertJsonValidationErrors('images');
+
+        $listing = $this->actingAs($seller)->postJson('/api/auth/listings', [
+            ...$payload,
+            'images' => [$this->fakeImage()],
+        ])->assertCreated()->json('listing');
+
+        $imageUrl = $listing['images'][0]['url'];
+        $imagePath = 'listings/'.$seller->id.'/'.$listing['id'].'/'.$this->imageFilename($imageUrl);
+        $imageContents = Storage::disk('public')->get($imagePath);
+        $imageInfo = getimagesizefromstring($imageContents);
+
+        $this->assertStringEndsWith('.jpg', $imagePath);
+        $this->assertSame(IMAGETYPE_JPEG, $imageInfo[2]);
+        $this->assertSame(1, $imageInfo[0]);
+        $this->assertSame(1, $imageInfo[1]);
+    }
+
     public function test_students_can_only_manage_their_own_listings(): void
     {
         $seller = $this->createVerifiedStudent();
@@ -224,7 +277,7 @@ class ListingManagementTest extends TestCase
         );
     }
 
-    public function test_super_admin_can_archive_a_listing_without_deleting_its_history(): void
+    public function test_sub_admin_can_archive_a_listing_without_deleting_its_history(): void
     {
         $seller = $this->createVerifiedStudent();
         $category = $this->createCategory();
@@ -236,17 +289,52 @@ class ListingManagementTest extends TestCase
         $adminUser = User::factory()->create();
         $admin = Admin::query()->create([
             'user_id' => $adminUser->id,
-            'role' => 'super_admin',
+            'role' => 'verification_admin',
             'account_status' => 'active',
         ]);
 
-        $this->actingAs($adminUser)->patchJson('/api/auth/admin/listings/'.$listing->id.'/archive')
+        $this->actingAs($adminUser)->patchJson('/api/auth/admin/listings/'.$listing->id.'/archive', [
+            'reason' => 'The listing contains an item that needs verification.',
+        ])
             ->assertOk()
             ->assertJsonPath('listing_status', 'archived');
 
         $this->assertDatabaseHas('listings', [
             'id' => $listing->id,
             'listing_status' => 'archived',
+            'admin_moderation_reason' => 'The listing contains an item that needs verification.',
+            'admin_moderated_by' => $admin->id,
+        ]);
+        $this->assertDatabaseHas('listing_moderation_history', [
+            'listing_id' => $listing->id,
+            'admin_id' => $admin->id,
+            'action' => 'archived',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $seller->id,
+            'notification_type' => 'listing_moderation',
+            'message' => 'Your listing "'.$listing->title.'" was archived by moderation. Reason: The listing contains an item that needs verification.',
+        ]);
+        $this->actingAs($seller)->getJson('/api/auth/listings')
+            ->assertOk()
+            ->assertJsonPath('listings.0.admin_moderation_reason', 'The listing contains an item that needs verification.');
+        $this->actingAs($seller)->postJson('/api/auth/listings/'.$listing->id.'/relist')
+            ->assertConflict();
+
+        $this->actingAs($adminUser)->patchJson('/api/auth/admin/listings/'.$listing->id.'/restore', [
+            'reason' => 'The seller provided the requested clarification.',
+        ])->assertOk()->assertJsonPath('listing_status', 'available');
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'listing_status' => 'available',
+            'admin_moderation_reason' => null,
+            'admin_moderated_at' => null,
+        ]);
+        $this->assertDatabaseHas('listing_moderation_history', [
+            'listing_id' => $listing->id,
+            'admin_id' => $admin->id,
+            'action' => 'restored',
+            'reason' => 'The seller provided the requested clarification.',
         ]);
         $this->assertDatabaseHas('audit_logs', [
             'admin_id' => $admin->id,
@@ -282,7 +370,7 @@ class ListingManagementTest extends TestCase
 
         $filters = http_build_query([
             'search' => 'TEXTBOOK',
-            'category_id' => $category->parent_category_id,
+            'category_id' => $category->category_id,
             'subcategory_id' => $category->id,
             'min_price' => '101',
             'max_price' => '113',
@@ -306,7 +394,7 @@ class ListingManagementTest extends TestCase
 
         $this->getJson('/api/listings?'.http_build_query([
             'search' => 'TEXTBOOK',
-            'category_id' => $category->parent_category_id,
+            'category_id' => $category->category_id,
         ]))
             ->assertOk()
             ->assertJsonPath('pagination.total', 13);
@@ -322,12 +410,12 @@ class ListingManagementTest extends TestCase
         $unrelatedCategory = Category::query()->create([
             'category_name' => 'Electronics',
         ]);
-        $unrelatedSubcategory = Category::query()->create([
-            'parent_category_id' => $unrelatedCategory->id,
-            'category_name' => 'Calculators',
+        $unrelatedSubcategory = Subcategory::query()->create([
+            'category_id' => $unrelatedCategory->id,
+            'subcategory_name' => 'Calculators',
         ]);
         $this->getJson('/api/listings?'.http_build_query([
-            'category_id' => $category->parent_category_id,
+            'category_id' => $category->category_id,
             'subcategory_id' => $unrelatedSubcategory->id,
         ]))
             ->assertUnprocessable()
@@ -364,22 +452,23 @@ class ListingManagementTest extends TestCase
         return $user;
     }
 
-    private function createCategory(): Category
+    private function createCategory(): Subcategory
     {
-        $parent = Category::query()->create([
-            'category_name' => 'Books and Education',
+        $category = Category::query()->firstOrCreate([
+            'category_name' => 'Textbooks and Educational Materials',
         ]);
 
-        return Category::query()->create([
-            'parent_category_id' => $parent->id,
-            'category_name' => 'Textbooks',
+        return Subcategory::query()->firstOrCreate([
+            'category_id' => $category->id,
+            'subcategory_name' => 'Textbooks',
         ]);
     }
 
-    private function listingDetails(Category $category): array
+    private function listingDetails(Subcategory $category): array
     {
         return [
-            'category_id' => $category->id,
+            'category_id' => $category->category_id,
+            'subcategory_id' => $category->id,
             'title' => 'Used textbook',
             'description' => 'A textbook in good condition.',
             'price' => '125.00',
@@ -394,9 +483,6 @@ class ListingManagementTest extends TestCase
 
     private function fakeImage(): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent(
-            'item.png',
-            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'),
-        );
+        return UploadedFile::fake()->image('item.png', 1, 1);
     }
 }

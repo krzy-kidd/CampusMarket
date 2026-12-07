@@ -10,6 +10,8 @@
 **/vendor/
 **/node_modules/
 /frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
 /backend/public/build/
 
 # Runtime data and logs
@@ -24,6 +26,7 @@
 /backend/bootstrap/cache/*.php
 /backend/public/storage
 /backend/database/*.sqlite*
+/backend/database/backups/recreo-full-backup-*.sql
 /backend/*.log
 /frontend/*.log
 

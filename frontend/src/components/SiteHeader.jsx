@@ -1,21 +1,39 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import RoutePrefetchLink from './RoutePrefetchLink.jsx'
 import api from '../lib/api.js'
-import { getCurrentUser } from '../lib/session.js'
+import useSession from './useSession.js'
 
 let navigationSummaryRequest = null
 let navigationSummaryUserId = null
+let navigationSummaryData = null
+let navigationSummaryFetchedAt = 0
 
-function getNavigationSummary(userId) {
-  if (!navigationSummaryRequest || navigationSummaryUserId !== userId) {
-    const request = api.get('/api/auth/navigation-summary')
-    navigationSummaryRequest = request
+function getNavigationSummary(userId, force = false) {
+  if (navigationSummaryUserId !== userId) {
+    navigationSummaryRequest = null
+    navigationSummaryData = null
+    navigationSummaryFetchedAt = 0
     navigationSummaryUserId = userId
+  }
+
+  if (!force && navigationSummaryData && Date.now() - navigationSummaryFetchedAt < 8000) {
+    return Promise.resolve({ data: navigationSummaryData })
+  }
+
+  if (!navigationSummaryRequest) {
+    const request = api.get('/api/auth/navigation-summary', { cache: false })
+      .then(({ data }) => {
+        if (navigationSummaryUserId === userId) {
+          navigationSummaryData = data
+          navigationSummaryFetchedAt = Date.now()
+        }
+        return { data }
+      })
+    navigationSummaryRequest = request
 
     const clearRequest = () => {
       if (navigationSummaryRequest === request) {
         navigationSummaryRequest = null
-        navigationSummaryUserId = null
       }
     }
     request.then(clearRequest, clearRequest)
@@ -27,7 +45,8 @@ function getNavigationSummary(userId) {
 export default function SiteHeader({ variant = 'default', pathname = '' }) {
   const isAuth = variant === 'auth'
   const isAdmin = variant === 'admin'
-  const [session, setSession] = useState({ status: 'checking' })
+  const session = useSession()
+  const adminHome = '/admin'
   const [unreadNotifications, setUnreadNotifications] = useState(0)
   const [unreadMessages, setUnreadMessages] = useState(0)
   const [activeTransactionCount, setActiveTransactionCount] = useState(0)
@@ -46,7 +65,7 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
   const isCurrent = (to) => pathname === to
     || (to === '/marketplace' && isMarketplace)
     || (to === '/my-listings' && /^\/listings\/[^/]+\/edit$/.test(pathname))
-    || (to !== '/admin' && to !== '/marketplace' && pathname.startsWith(`${to}/`))
+    || (!['/admin', '/verification-admin', '/marketplace'].includes(to) && pathname.startsWith(`${to}/`))
   const isAdminPreview = Boolean(
     session.status === 'signed-in'
     && session.user.admin_role
@@ -54,25 +73,6 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
     && pathname !== '/account'
     && !isAuth,
   )
-
-  useEffect(() => {
-    if (isAuth) return undefined
-
-    let active = true
-    getCurrentUser()
-      .then(({ data }) => {
-        if (!active) return
-        setSession({
-          status: data.user.account_status === 'active' ? 'signed-in' : 'inactive',
-          user: data.user,
-        })
-      })
-      .catch(() => {
-        if (active) setSession({ status: 'guest' })
-      })
-
-    return () => { active = false }
-  }, [isAuth, pathname])
 
   useEffect(() => {
     if (isAuth || session.status !== 'signed-in' || session.user.admin_role) {
@@ -83,12 +83,11 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
     const updateUnreadCount = (event) => {
       setUnreadNotifications(Number(event.detail?.unreadCount) || 0)
     }
-    let activeRequest = false
-    const loadNavigationSummary = () => {
-      if (document.visibilityState !== 'visible' || activeRequest) return
+    let refreshTimer = null
+    const loadNavigationSummary = (force = false) => {
+      if (document.visibilityState !== 'visible') return
 
-      activeRequest = true
-      getNavigationSummary(session.user.id)
+      getNavigationSummary(session.user.id, force)
         .then(({ data }) => {
           if (!active) return
           setUnreadNotifications(Number(data.unread_notifications) || 0)
@@ -101,37 +100,44 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
             console.error('Could not load navigation counts.', error)
           }
         })
-        .finally(() => {
-          activeRequest = false
-        })
+    }
+    const scheduleNavigationSummary = (force = true) => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => loadNavigationSummary(force), 300)
+    }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') scheduleNavigationSummary(false)
     }
 
     loadNavigationSummary()
-    const intervalId = window.setInterval(loadNavigationSummary, 60000)
-    window.addEventListener('focus', loadNavigationSummary)
-    document.addEventListener('visibilitychange', loadNavigationSummary)
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) loadNavigationSummary(true)
+    }, 60000)
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('recreo:notifications-updated', updateUnreadCount)
-    window.addEventListener('recreo:messages-updated', loadNavigationSummary)
-    window.addEventListener('recreo:transactions-updated', loadNavigationSummary)
-    window.addEventListener('recreo:listings-updated', loadNavigationSummary)
+    window.addEventListener('recreo:messages-updated', scheduleNavigationSummary)
+    window.addEventListener('recreo:transactions-updated', scheduleNavigationSummary)
+    window.addEventListener('recreo:listings-updated', scheduleNavigationSummary)
 
     return () => {
       active = false
+      window.clearTimeout(refreshTimer)
       window.clearInterval(intervalId)
-      window.removeEventListener('focus', loadNavigationSummary)
-      document.removeEventListener('visibilitychange', loadNavigationSummary)
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('recreo:notifications-updated', updateUnreadCount)
-      window.removeEventListener('recreo:messages-updated', loadNavigationSummary)
-      window.removeEventListener('recreo:transactions-updated', loadNavigationSummary)
-      window.removeEventListener('recreo:listings-updated', loadNavigationSummary)
+      window.removeEventListener('recreo:messages-updated', scheduleNavigationSummary)
+      window.removeEventListener('recreo:transactions-updated', scheduleNavigationSummary)
+      window.removeEventListener('recreo:listings-updated', scheduleNavigationSummary)
     }
   }, [isAuth, session.status, session.user?.id, session.user?.admin_role])
 
   return (
     <header className={`site-header${isLanding ? ' landing-header' : ' app-site-header'}${menuOpen ? ' is-open' : ''}`}>
-      <Link className="wordmark" to="/" aria-label="RECREO home">
+      <RoutePrefetchLink className="wordmark" to="/" aria-label="RECREO home">
         RECREO
-      </Link>
+      </RoutePrefetchLink>
       {!isLanding && !landingSessionChecking && (
         <button
           className="nav-menu-toggle"
@@ -148,31 +154,31 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
         {landingSessionChecking ? null : isLanding ? (
           <>
             <div className="landing-nav-primary">
-              <Link to="/" aria-current={pathname === '/' ? 'page' : undefined}>Home</Link>
-              <Link to="/marketplace" aria-current={isMarketplace ? 'page' : undefined}>Browse</Link>
-              <Link to="/#categories">Categories</Link>
-              <Link to="/#how-it-works">About</Link>
+              <RoutePrefetchLink to="/" aria-current={pathname === '/' ? 'page' : undefined}>Home</RoutePrefetchLink>
+              <RoutePrefetchLink to="/marketplace" aria-current={isMarketplace ? 'page' : undefined}>Browse</RoutePrefetchLink>
+              <RoutePrefetchLink to="/#categories">Categories</RoutePrefetchLink>
+              <RoutePrefetchLink to="/#how-it-works">About</RoutePrefetchLink>
             </div>
             <div className="landing-nav-actions">
-              <Link className="landing-nav-login" to="/login">Log in</Link>
-              <Link className="landing-nav-signup" to="/register">Sign up</Link>
+              <RoutePrefetchLink className="landing-nav-login" to="/login">Log in</RoutePrefetchLink>
+              <RoutePrefetchLink className="landing-nav-signup" to="/register">Sign up</RoutePrefetchLink>
             </div>
           </>
         ) : isAuth ? (
           <>
-            <Link to="/marketplace" onClick={() => setMenuOpen(false)}>Browse marketplace</Link>
-            <Link
+            <RoutePrefetchLink to="/marketplace" onClick={() => setMenuOpen(false)}>Browse marketplace</RoutePrefetchLink>
+            <RoutePrefetchLink
               to={authAction.to}
               aria-current={pathname === authAction.to ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
             >
               {authAction.label}
-            </Link>
+            </RoutePrefetchLink>
           </>
         ) : session.status === 'signed-in' ? (
           (isAdmin || session.user.admin_role
             ? [
-                { label: 'Admin dashboard', to: '/admin' },
+                { label: 'Admin dashboard', to: adminHome },
                 ...(isAdminPreview
                   ? [
                       { label: 'Student home', to: '/' },
@@ -183,6 +189,7 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
                       { label: 'Messages', to: '/messages' },
                       { label: 'Transactions', to: '/transactions' },
                       { label: 'Notifications', to: '/notifications' },
+                      { label: 'My reports', to: '/reports' },
                     ]
                   : [
                       { label: 'Preview student site', to: '/' },
@@ -197,13 +204,14 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
               { label: 'Messages', to: '/messages' },
                 { label: 'Transactions', to: '/transactions' },
                 { label: 'Notifications', to: '/notifications' },
-                ...(session.user.admin_role ? [{ label: 'Admin dashboard', to: '/admin' }] : []),
+                { label: 'My reports', to: '/reports' },
+                ...(session.user.admin_role ? [{ label: 'Admin dashboard', to: adminHome }] : []),
                 { label: 'Account', to: '/account' },
               ]
           ).map(({ label, to }) => {
             const isActive = isCurrent(to)
             return (
-              <Link
+              <RoutePrefetchLink
                 key={to}
                 to={to}
                 className={[
@@ -234,16 +242,16 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
                     {unreadNotifications > 99 ? '99+' : unreadNotifications}
                   </span>
                 )}
-              </Link>
+              </RoutePrefetchLink>
             )
           })
         ) : session.status === 'inactive' ? (
-          <Link to="/account" aria-current={isCurrent('/account') ? 'page' : undefined} onClick={() => setMenuOpen(false)}>Account status</Link>
+          <RoutePrefetchLink to="/account" aria-current={isCurrent('/account') ? 'page' : undefined} onClick={() => setMenuOpen(false)}>Account status</RoutePrefetchLink>
         ) : (
           <>
-            <Link to="/marketplace" onClick={() => setMenuOpen(false)}>Marketplace</Link>
-            <Link to="/login" onClick={() => setMenuOpen(false)}>Sign in</Link>
-            <Link to="/register" onClick={() => setMenuOpen(false)}>Create account</Link>
+            <RoutePrefetchLink to="/marketplace" onClick={() => setMenuOpen(false)}>Marketplace</RoutePrefetchLink>
+            <RoutePrefetchLink to="/login" onClick={() => setMenuOpen(false)}>Sign in</RoutePrefetchLink>
+            <RoutePrefetchLink to="/register" onClick={() => setMenuOpen(false)}>Create account</RoutePrefetchLink>
           </>
         )}
       </nav>

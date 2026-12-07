@@ -14,14 +14,11 @@ use App\Models\TransactionEvent;
 use App\Models\User;
 use App\Models\Verification;
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DatabaseSchemaTest extends TestCase
 {
-    use RefreshDatabase;
-
     public function test_academic_years_cannot_overlap_or_have_multiple_current_years(): void
     {
         AcademicYear::create([
@@ -227,7 +224,7 @@ class DatabaseSchemaTest extends TestCase
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
         $outsider = User::factory()->create();
-        $category = Category::create(['category_name' => 'Dormitory essentials']);
+        $category = Category::create(['category_name' => 'Dormitory test supplies']);
         $listing = Listing::create([
             'seller_id' => $seller->id,
             'category_id' => $category->id,
@@ -285,7 +282,7 @@ class DatabaseSchemaTest extends TestCase
         ]);
     }
 
-    public function test_transaction_state_requires_both_meetup_and_completion_confirmations(): void
+    public function test_transaction_completion_requires_payment_method_payment_and_handoff_confirmation(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -327,9 +324,29 @@ class DatabaseSchemaTest extends TestCase
             $transaction->fresh()->update([
                 'transaction_status' => 'completed',
                 'buyer_completion_confirmed_at' => $meetup,
+                'seller_completion_confirmed_at' => $meetup,
                 'completed_at' => $meetup,
             ]);
-            $this->fail('Completion requires confirmation from both participants.');
+            $this->fail('Completion requires both participants to confirm the payment method and payment.');
+        } catch (QueryException) {
+            $this->assertSame('meetup_arranged', $transaction->fresh()->transaction_status);
+        }
+
+        $transaction->fresh()->update([
+            'payment_method' => 'cash',
+            'buyer_payment_method_confirmed_at' => $meetup,
+            'seller_payment_method_confirmed_at' => $meetup,
+            'buyer_payment_confirmed_at' => $meetup,
+            'seller_payment_confirmed_at' => $meetup,
+        ]);
+
+        try {
+            $transaction->fresh()->update([
+                'transaction_status' => 'completed',
+                'buyer_completion_confirmed_at' => $meetup,
+                'completed_at' => $meetup,
+            ]);
+            $this->fail('Completion requires handoff confirmation from both participants.');
         } catch (QueryException) {
             $this->assertSame('meetup_arranged', $transaction->fresh()->transaction_status);
         }
@@ -410,7 +427,7 @@ class DatabaseSchemaTest extends TestCase
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
-        $category = Category::create(['category_name' => 'School supplies']);
+        $category = Category::create(['category_name' => 'School test supplies']);
         $listing = Listing::create([
             'seller_id' => $seller->id,
             'category_id' => $category->id,
