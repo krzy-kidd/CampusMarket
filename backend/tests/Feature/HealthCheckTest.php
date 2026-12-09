@@ -9,6 +9,14 @@ use Tests\TestCase;
 
 class HealthCheckTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // These tests mock the database manager, so keep sessions off the database driver.
+        config(['session.driver' => 'array']);
+    }
+
     public function test_health_check_confirms_api_and_database_availability(): void
     {
         DB::shouldReceive('select')

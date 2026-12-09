@@ -52,6 +52,18 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: php artisan test --compact
+      - name: Run backend tests with database-backed sessions
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: recreo_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+          SESSION_DRIVER: database
+        run: php artisan test --compact
       - run: vendor/bin/pint --test --format agent
       - name: Install frontend packages
         working-directory: frontend
