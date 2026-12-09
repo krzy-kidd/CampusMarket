@@ -10,10 +10,14 @@ class EnsureActiveVerificationAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $admin = $request->user()?->admin;
+        $user = $request->user();
+        $admin = $user?->admin;
+        if ($admin !== null && $user !== null) {
+            $admin->setRelation('user', $user);
+        }
 
         abort_unless(
-            $admin?->isActiveVerificationAdmin() && $request->user()?->account_status === 'active',
+            $admin?->isActiveVerificationAdmin() && $user?->account_status === 'active',
             403,
             'An active verification administrator account is required.',
         );

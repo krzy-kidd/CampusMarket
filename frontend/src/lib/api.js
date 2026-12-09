@@ -116,17 +116,60 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-api.interceptors.response.use((response) => {
-  const url = response.config?.url || ''
-  if (
-    response.config?.method?.toLowerCase() === 'get'
-    && /^\/api\/auth\/conversations\/\d+(?:\/messages)?(?:\?|$)/.test(url)
-  ) {
-    clearGetCache()
-  }
+let csrfCookiePromise = null
 
-  return response
-})
+function refreshCsrfCookie() {
+  if (!csrfCookiePromise) {
+    csrfCookiePromise = requestGet('/sanctum/csrf-cookie', { cache: false })
+      .finally(() => {
+        csrfCookiePromise = null
+      })
+  }
+  return csrfCookiePromise
+}
+
+function invalidateVolatileGetCache() {
+  cacheGeneration += 1
+  for (const key of getCache.keys()) {
+    if (key.startsWith('/api/auth/conversations') || key.startsWith('/api/auth/notifications')) {
+      getCache.delete(key)
+    }
+  }
+  for (const key of inFlightGets.keys()) {
+    if (key.startsWith('/api/auth/conversations') || key.startsWith('/api/auth/notifications')) {
+      inFlightGets.delete(key)
+    }
+  }
+}
+
+api.interceptors.response.use(
+  (response) => {
+    const url = response.config?.url || ''
+    if (
+      response.config?.method?.toLowerCase() === 'get'
+      && /^\/api\/auth\/conversations\/\d+(?:\/messages)?(?:\?|$)/.test(url)
+    ) {
+      invalidateVolatileGetCache()
+    }
+
+    return response
+  },
+  async (error) => {
+    const config = error.config
+    if (
+      error.response?.status === 419
+      && config
+      && !config._csrfRetried
+      && config.url !== '/sanctum/csrf-cookie'
+    ) {
+      config._csrfRetried = true
+      await refreshCsrfCookie()
+      return api(config)
+    }
+
+    return Promise.reject(error)
+  },
+)
 
 export function clearGetCache() {
   cacheGeneration += 1

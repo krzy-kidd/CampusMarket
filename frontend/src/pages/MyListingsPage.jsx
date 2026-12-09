@@ -5,6 +5,7 @@ import { formatPrice } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
 import api, { getCachedGet } from '../lib/api.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
+import useVisiblePolling from '../lib/useVisiblePolling.js'
 
 function listingStatusLabel(status) {
   if (status === 'available') return 'Available'
@@ -12,10 +13,18 @@ function listingStatusLabel(status) {
   return status.replaceAll('_', ' ')
 }
 
+function visibleOwnerListings(listings) {
+  return listings.filter((listing) => (
+    !listing.admin_moderated_at
+    && !listing.admin_content_deletion_started_at
+    && !listing.admin_content_deleted_at
+  ))
+}
+
 export function MyListingsPage() {
   const { adminPreview = false } = useOutletContext() || {}
   const navigate = useNavigate()
-  const [listings, setListings] = useState(() => getCachedGet('/api/auth/listings')?.data?.listings || [])
+  const [listings, setListings] = useState(() => visibleOwnerListings(getCachedGet('/api/auth/listings')?.data?.listings || []))
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(() => !getCachedGet('/api/auth/listings'))
@@ -25,14 +34,14 @@ export function MyListingsPage() {
 
   async function loadListings() {
     const { data } = await api.get('/api/auth/listings')
-    setListings(data.listings)
+    setListings(visibleOwnerListings(data.listings))
   }
 
   useEffect(() => {
     let active = true
     api.get('/api/auth/listings')
       .then(({ data }) => {
-        if (active) setListings(data.listings)
+        if (active) setListings(visibleOwnerListings(data.listings))
       })
       .catch((requestError) => {
         if (!active) return
@@ -44,6 +53,11 @@ export function MyListingsPage() {
       })
     return () => { active = false }
   }, [navigate, reloadKey])
+
+  useVisiblePolling(async (signal) => {
+    const { data } = await api.get('/api/auth/listings', { cache: false, signal })
+    setListings(visibleOwnerListings(data.listings))
+  }, 5000, 'my-listings')
 
   function retry() {
     setError('')

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AcademicYear;
 use App\Models\Admin;
+use App\Models\AdminNotice;
 use App\Models\Category;
 use App\Models\Conversation;
 use App\Models\Listing;
@@ -603,6 +604,13 @@ class AdminDashboardTest extends TestCase
             'notification_type' => 'test',
             'message' => 'Test notification.',
         ]);
+        $adminNotice = AdminNotice::query()->create([
+            'sender_id' => $admin->id,
+            'recipient_id' => $student->id,
+            'subject' => 'Test notice',
+            'body' => 'Test notice body.',
+            'created_at' => now(),
+        ]);
 
         $this->actingAs($admin)->deleteJson('/api/auth/admin/students/'.$student->id)
             ->assertConflict();
@@ -630,6 +638,7 @@ class AdminDashboardTest extends TestCase
             ['reports', $report->id],
             ['transaction_events', $event->id],
             ['notifications', $notification->id],
+            ['admin_notices', $adminNotice->id],
             ['verifications', $verification->id],
             ['verification_attempts', $attempt->id],
         ] as [$table, $id]) {
@@ -723,6 +732,22 @@ class AdminDashboardTest extends TestCase
         $this->actingAs($admin)->getJson('/api/auth/admin/dashboard')->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/auth/admin/dashboard')->assertUnauthorized();
+    }
+
+    public function test_super_admin_store_admin_normalizes_padded_mixed_case_email(): void
+    {
+        $superAdmin = $this->createAdmin('super_admin');
+
+        $this->actingAs($superAdmin)->postJson('/api/auth/admin/admins', [
+            'first_name' => '  Alex  ',
+            'last_name' => '  Reyes  ',
+            'email' => '  Alex.Reyes@WMSU.EDU.PH  ',
+            'password' => 'Pass1234',
+            'password_confirmation' => 'Pass1234',
+        ])->assertCreated()
+            ->assertJsonPath('admin.user.first_name', 'Alex')
+            ->assertJsonPath('admin.user.last_name', 'Reyes')
+            ->assertJsonPath('admin.user.email', 'alex.reyes@wmsu.edu.ph');
     }
 
     private function createAdmin(string $role): User

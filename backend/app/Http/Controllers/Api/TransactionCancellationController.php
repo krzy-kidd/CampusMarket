@@ -12,6 +12,7 @@ use App\Support\TransactionActivity;
 use App\Support\TransactionPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class TransactionCancellationController extends Controller
@@ -41,9 +42,7 @@ class TransactionCancellationController extends Controller
                 'Payment or handoff has already been confirmed. Report a problem instead of releasing the listing.',
             );
 
-            $responseHours = (int) PlatformSetting::query()
-                ->where('setting_key', 'seller_unlock_response_hours')
-                ->value('setting_value');
+            $responseHours = PlatformSetting::sellerUnlockResponseHours();
             abort_if($responseHours < 1, 500, 'The seller unlock response window is not configured.');
 
             $requestedAt = now();
@@ -72,6 +71,9 @@ class TransactionCancellationController extends Controller
                 'reports',
             ]);
         });
+        if ($transaction->transaction_status === 'cancelled') {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json(['transaction' => TransactionPresenter::present($transaction, $user->id)]);
     }
@@ -153,6 +155,9 @@ class TransactionCancellationController extends Controller
                 'reports',
             ]);
         });
+        if ($transaction->transaction_status === 'cancelled') {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json(['transaction' => TransactionPresenter::present($transaction, $user->id)]);
     }
@@ -212,6 +217,9 @@ class TransactionCancellationController extends Controller
                 'reports',
             ]);
         });
+        if ($transaction->transaction_status === 'cancelled') {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json(['transaction' => TransactionPresenter::present($transaction, $user->id)]);
     }
@@ -295,6 +303,9 @@ class TransactionCancellationController extends Controller
                 'reports',
             ]);
         });
+        if ($transaction->transaction_status === 'cancelled') {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json(['transaction' => TransactionPresenter::present($transaction, $user->id)]);
     }

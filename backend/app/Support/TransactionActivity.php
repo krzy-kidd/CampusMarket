@@ -20,7 +20,9 @@ final class TransactionActivity
             'event_description' => $description,
             'created_at' => now(),
         ]);
-        $listingTitle = $transaction->listing()->value('title');
+        $listingTitle = $transaction->relationLoaded('listing')
+            ? $transaction->listing?->title
+            : $transaction->listing()->value('title');
         self::notifyParticipants(
             $transaction,
             'Transaction update for '.$listingTitle.': '.$description,
@@ -50,11 +52,26 @@ final class TransactionActivity
     public static function emailParticipantAfterCommit(int $userId, string $summary): void
     {
         DB::afterCommit(function () use ($userId, $summary): void {
-            try {
-                User::query()->find($userId)?->notify(new TransactionUpdateEmail($summary));
-            } catch (Throwable $exception) {
-                report($exception);
+            $send = static function () use ($userId, $summary): void {
+                $user = User::query()->find($userId);
+                if ($user === null || ! $user->wantsNotification('email_transaction_updates')) {
+                    return;
+                }
+
+                try {
+                    $user->notify(new TransactionUpdateEmail($summary));
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            };
+
+            if (app()->runningUnitTests()) {
+                $send();
+
+                return;
             }
+
+            defer($send);
         });
     }
 

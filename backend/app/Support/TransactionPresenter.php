@@ -111,7 +111,7 @@ final class TransactionPresenter
         }
 
         $report = $transaction->reports
-            ->sortByDesc('created_at')
+            ->sortByDesc('id')
             ->first(fn (Report $report): bool => $report->transaction_id === $transaction->id && $report->is_transaction_dispute);
         if ($report === null) {
             return null;

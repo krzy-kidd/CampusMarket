@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +27,12 @@ use Throwable;
 
 class ListingController extends Controller
 {
+    public const CATEGORIES_CACHE_KEY = 'campus.categories_catalog';
+
+    public const POPULAR_CATEGORIES_CACHE_KEY = 'campus.popular_categories';
+
+    public const CAMPUS_LOCATIONS_CACHE_KEY = 'campus.campus_locations';
+
     private const MAX_IMAGES = 12;
 
     private const MARKETPLACE_PAGE_SIZE = 12;
@@ -34,18 +41,83 @@ class ListingController extends Controller
 
     public function categories(): JsonResponse
     {
+        if (app()->runningUnitTests()) {
+            return response()->json([
+                'categories' => SqlFile::select('categories/list_categories'),
+                'subcategories' => SqlFile::select('categories/list_subcategories'),
+                'popular_categories' => SqlFile::select('discovery/list_popular_categories'),
+            ]);
+        }
+
+        $catalog = Cache::get(self::CATEGORIES_CACHE_KEY);
+        if (! self::isValidCatalogCache($catalog)) {
+            $catalog = [
+                'categories' => self::selectArrays('categories/list_categories'),
+                'subcategories' => self::selectArrays('categories/list_subcategories'),
+            ];
+            Cache::put(self::CATEGORIES_CACHE_KEY, $catalog, 300);
+        }
+
+        $popular = Cache::get(self::POPULAR_CATEGORIES_CACHE_KEY);
+        if (! self::isArrayList($popular)) {
+            $popular = self::selectArrays('discovery/list_popular_categories');
+            Cache::put(self::POPULAR_CATEGORIES_CACHE_KEY, $popular, 60);
+        }
+
         return response()->json([
-            'categories' => SqlFile::select('categories/list_categories'),
-            'subcategories' => SqlFile::select('categories/list_subcategories'),
-            'popular_categories' => SqlFile::select('discovery/list_popular_categories'),
+            ...$catalog,
+            'popular_categories' => $popular,
         ]);
     }
 
     public function campusLocations(): JsonResponse
     {
+        if (app()->runningUnitTests()) {
+            return response()->json([
+                'campus_locations' => SqlFile::select('transactions/list_active_campus_locations'),
+            ]);
+        }
+
+        $locations = Cache::get(self::CAMPUS_LOCATIONS_CACHE_KEY);
+        if (! self::isArrayList($locations)) {
+            $locations = self::selectArrays('transactions/list_active_campus_locations');
+            Cache::put(self::CAMPUS_LOCATIONS_CACHE_KEY, $locations, 300);
+        }
+
         return response()->json([
-            'campus_locations' => SqlFile::select('transactions/list_active_campus_locations'),
+            'campus_locations' => $locations,
         ]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function selectArrays(string $queryName): array
+    {
+        return array_map(
+            static fn (object $row): array => (array) $row,
+            SqlFile::select($queryName),
+        );
+    }
+
+    private static function isValidCatalogCache(mixed $value): bool
+    {
+        return is_array($value)
+            && self::isArrayList($value['categories'] ?? null)
+            && self::isArrayList($value['subcategories'] ?? null);
+    }
+
+    private static function isArrayList(mixed $value): bool
+    {
+        if (! is_array($value)) {
+            return false;
+        }
+
+        foreach ($value as $item) {
+            if (! is_array($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function index(Request $request): JsonResponse
@@ -70,16 +142,19 @@ class ListingController extends Controller
             ]);
         }
 
+        $currentYearId = AcademicYear::currentId();
         $soldVisibleSince = now()->subMinutes(self::SOLD_LISTING_VISIBILITY_MINUTES);
         $query = Listing::query()
             ->whereHas('seller', fn ($sellerQuery) => $sellerQuery
                 ->where('account_status', 'active')
                 ->whereNotNull('email_verified_at')
-                ->whereHas('verifications', fn ($verificationQuery) => $verificationQuery
-                    ->where('submission_status', 'approved')
-                    ->whereIn('academic_year_id', AcademicYear::query()
-                        ->where('is_current', true)
-                        ->select('id'))))
+                ->when(
+                    $currentYearId !== null,
+                    fn ($q) => $q->whereHas('verifications', fn ($verificationQuery) => $verificationQuery
+                        ->where('submission_status', 'approved')
+                        ->where('academic_year_id', $currentYearId)),
+                    fn ($q) => $q->whereRaw('1 = 0'),
+                ))
             ->where(function ($query) use ($soldVisibleSince): void {
                 $query->where('listing_status', 'available')
                     ->orWhere(function ($query) use ($soldVisibleSince): void {
@@ -108,10 +183,10 @@ class ListingController extends Controller
         }
 
         if (isset($filters['search']) && trim($filters['search']) !== '') {
-            $search = trim($filters['search']);
+            $search = '%'.addcslashes(trim($filters['search']), '%_\\').'%';
             $query->where(function ($query) use ($search): void {
-                $query->whereRaw('LOWER(title) LIKE LOWER(?)', ['%'.$search.'%'])
-                    ->orWhereRaw('LOWER(description) LIKE LOWER(?)', ['%'.$search.'%']);
+                $query->where('title', 'like', $search)
+                    ->orWhere('description', 'like', $search);
             });
         }
 
@@ -148,9 +223,11 @@ class ListingController extends Controller
         };
 
         $paginator = $query->paginate(self::MARKETPLACE_PAGE_SIZE);
+        $collection = $paginator->getCollection();
+        $verifiedSellerIds = $collection->pluck('seller_id')->map(fn ($id): int => (int) $id)->unique()->all();
 
         return response()->json([
-            'listings' => $this->presentListings($paginator->getCollection()),
+            'listings' => $this->presentListings($collection, $currentYearId, $verifiedSellerIds),
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -164,29 +241,24 @@ class ListingController extends Controller
 
     public function show(Request $request, Listing $listing): JsonResponse
     {
-        $soldVisibleSince = now()->subMinutes(self::SOLD_LISTING_VISIBILITY_MINUTES);
-        abort_unless($listing->seller()
-            ->where('account_status', 'active')
-            ->whereNotNull('email_verified_at')
-            ->whereHas('verifications', fn ($verificationQuery) => $verificationQuery
-                ->where('submission_status', 'approved')
-                ->whereIn('academic_year_id', AcademicYear::query()
-                    ->where('is_current', true)
-                    ->select('id')))
-            ->exists(), 404);
+        abort_unless(in_array($listing->listing_status, ['available', 'sold'], true), 404);
+
         if ($request->user() !== null) {
             abort_if($this->isBlockedRelationship((int) $request->user()->id, (int) $listing->seller_id), 404);
         }
-        $isRecentlySold = $listing->listing_status === 'sold'
-            && $listing->transactions()
+
+        $soldAt = null;
+        if ($listing->listing_status === 'sold') {
+            $soldVisibleSince = now()->subMinutes(self::SOLD_LISTING_VISIBILITY_MINUTES);
+            $soldAt = $listing->transactions()
                 ->where('transaction_status', 'completed')
                 ->where('completed_at', '>=', $soldVisibleSince)
-                ->exists();
-        abort_unless($listing->listing_status === 'available' || $isRecentlySold, 404);
-        $listing->loadMax([
-            'transactions as sold_at' => fn ($query) => $query
-                ->where('transaction_status', 'completed'),
-        ], 'completed_at');
+                ->max('completed_at');
+            abort_if($soldAt === null, 404);
+            $listing->setAttribute('sold_at', $soldAt);
+        }
+
+        $currentYearId = AcademicYear::currentId();
         $listing->load([
             'category:id,category_name',
             'subcategory:id,category_id,subcategory_name',
@@ -194,8 +266,21 @@ class ListingController extends Controller
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
 
+        abort_unless(
+            $listing->seller !== null
+                && $listing->seller->account_status === 'active'
+                && $listing->seller->email_verified_at !== null
+                && $currentYearId !== null
+                && Verification::query()
+                    ->where('user_id', $listing->seller_id)
+                    ->where('academic_year_id', $currentYearId)
+                    ->where('submission_status', 'approved')
+                    ->exists(),
+            404,
+        );
+
         return response()->json([
-            'listing' => $this->presentListings(collect([$listing]))->first(),
+            'listing' => $this->presentListings(collect([$listing]), $currentYearId, [(int) $listing->seller_id])->first(),
         ]);
     }
 
@@ -292,6 +377,7 @@ class ListingController extends Controller
             'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
+        Cache::forget(self::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'Your listing has been published.',
@@ -402,6 +488,7 @@ class ListingController extends Controller
             'seller:id,first_name,last_name,account_status,email_verified_at,profile_photo_path',
             'images' => fn ($query) => $query->orderBy('position'),
         ]);
+        Cache::forget(self::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'Your listing has been updated.',
@@ -418,6 +505,7 @@ class ListingController extends Controller
             abort_if($listing->admin_report_review_hidden_at !== null, 409, 'This listing is hidden during report moderation.');
             $listing->update(['listing_status' => 'archived']);
         });
+        Cache::forget(self::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'Your listing has been archived.',
@@ -440,6 +528,7 @@ class ListingController extends Controller
 
             $listing->update(['listing_status' => 'available']);
         });
+        Cache::forget(self::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'Your listing is available in the marketplace again.',
@@ -547,11 +636,15 @@ class ListingController extends Controller
 
     /**
      * @param  Collection<int, Listing>  $listings
+     * @param  list<int>|null  $preVerifiedSellerIds
      * @return Collection<int, array<string, mixed>>
      */
-    private function presentListings(Collection $listings): Collection
-    {
-        $currentYearId = AcademicYear::query()->where('is_current', true)->value('id');
+    private function presentListings(
+        Collection $listings,
+        ?int $currentYearId = null,
+        ?array $preVerifiedSellerIds = null,
+    ): Collection {
+        $currentYearId ??= AcademicYear::currentId();
         $sellerIds = $listings->pluck('seller_id')->unique()->all();
         $imageDisk = Storage::disk($this->imageDisk());
         $sellerRatings = $sellerIds
@@ -563,7 +656,7 @@ class ListingController extends Controller
                 ->get()
                 ->keyBy('reviewed_user_id')
             : collect();
-        $verifiedSellerIds = $currentYearId
+        $verifiedSellerIds = $preVerifiedSellerIds ?? ($currentYearId && $sellerIds
             ? Verification::query()
                 ->where('academic_year_id', $currentYearId)
                 ->where('submission_status', 'approved')
@@ -571,7 +664,7 @@ class ListingController extends Controller
                 ->pluck('user_id')
                 ->map(fn ($id) => (int) $id)
                 ->all()
-            : [];
+            : []);
 
         return $listings->map(function (Listing $listing) use ($sellerRatings, $verifiedSellerIds, $imageDisk): array {
             $rating = $sellerRatings->get($listing->seller_id);

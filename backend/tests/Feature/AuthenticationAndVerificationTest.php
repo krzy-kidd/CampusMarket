@@ -11,6 +11,7 @@ use App\Notifications\AdminAlertEmail;
 use App\Notifications\EmailVerificationOtp;
 use App\Notifications\VerificationReviewed;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -31,6 +32,24 @@ class AuthenticationAndVerificationTest extends TestCase
         $this->get('/api/auth/me')
             ->assertUnauthorized()
             ->assertJsonPath('message', 'Unauthenticated.');
+    }
+
+    public function test_authenticated_user_payload_includes_the_registration_details_for_account_view(): void
+    {
+        $user = User::factory()->create([
+            'college' => 'College of Liberal Arts',
+            'course' => 'Bachelor of Arts in History',
+            'year_level' => 'First year',
+            'section' => 'HIST-1A',
+        ]);
+
+        $this->actingAs($user)->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.college', 'College of Liberal Arts')
+            ->assertJsonPath('user.course', 'Bachelor of Arts in History')
+            ->assertJsonPath('user.student_level', 'undergraduate')
+            ->assertJsonPath('user.year_level', 'First year')
+            ->assertJsonPath('user.section', 'HIST-1A');
     }
 
     public function test_registration_sends_an_otp_that_verifies_the_email(): void
@@ -135,8 +154,10 @@ class AuthenticationAndVerificationTest extends TestCase
             ->assertCreated();
     }
 
-    public function test_registration_password_must_be_at_least_eight_alphanumeric_characters(): void
+    public function test_registration_password_requires_letters_numbers_and_a_reasonable_length(): void
     {
+        Notification::fake();
+
         $this->postJson('/api/auth/register', array_merge(
             $this->registrationData('short@wmsu.edu.ph'),
             ['password' => 'Pass202', 'password_confirmation' => 'Pass202'],
@@ -148,9 +169,14 @@ class AuthenticationAndVerificationTest extends TestCase
         ))->assertUnprocessable()->assertJsonValidationErrors('password');
 
         $this->postJson('/api/auth/register', array_merge(
+            $this->registrationData('too-long@wmsu.edu.ph'),
+            ['password' => str_repeat('Aa1', 86), 'password_confirmation' => str_repeat('Aa1', 86)],
+        ))->assertUnprocessable()->assertJsonValidationErrors('password');
+
+        $this->postJson('/api/auth/register', array_merge(
             $this->registrationData('symbols@wmsu.edu.ph'),
             ['password' => 'Pass202!', 'password_confirmation' => 'Pass202!'],
-        ))->assertUnprocessable()->assertJsonValidationErrors('password');
+        ))->assertCreated();
     }
 
     public function test_login_me_logout_and_password_reset_use_session_authentication(): void
@@ -182,6 +208,88 @@ class AuthenticationAndVerificationTest extends TestCase
         ])->assertOk();
 
         $this->assertTrue(Hash::check('Reset123', $user->fresh()->password));
+    }
+
+    public function test_login_can_remember_the_session(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'remember@wmsu.edu.ph',
+            'password' => Hash::make('Remember2026'),
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'remember@wmsu.edu.ph',
+            'password' => 'Remember2026',
+            'remember' => true,
+        ])->assertOk();
+
+        $response->assertCookie($this->app['auth']->guard('web')->getRecallerName());
+        $this->assertNotNull($user->fresh()->remember_token);
+    }
+
+    public function test_login_attempts_are_throttled_per_email_and_ip(): void
+    {
+        User::factory()->create([
+            'email' => 'throttled@wmsu.edu.ph',
+            'password' => Hash::make('CorrectPassword2026'),
+        ]);
+
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            $this->postJson('/api/auth/login', [
+                'email' => 'throttled@wmsu.edu.ph',
+                'password' => 'WrongPassword2026',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'throttled@wmsu.edu.ph',
+            'password' => 'CorrectPassword2026',
+        ])->assertTooManyRequests();
+
+        $otherUser = User::factory()->create([
+            'email' => 'other@wmsu.edu.ph',
+            'password' => Hash::make('CorrectPassword2026'),
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'other@wmsu.edu.ph',
+            'password' => 'CorrectPassword2026',
+        ])->assertOk()->assertJsonPath('user.id', $otherUser->id);
+    }
+
+    public function test_signed_in_users_can_change_their_password_and_other_sessions_are_revoked(): void
+    {
+        $user = User::factory()->create(['password' => Hash::make('OldPassword2026')]);
+
+        DB::table('sessions')->insert([
+            'id' => 'other-device-session',
+            'user_id' => $user->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'PHPUnit',
+            'payload' => 'payload',
+            'last_activity' => now()->timestamp,
+        ]);
+
+        $this->postJson('/api/auth/password', [
+            'current_password' => 'OldPassword2026',
+            'password' => 'NewPassword2026',
+            'password_confirmation' => 'NewPassword2026',
+        ])->assertUnauthorized();
+
+        $this->actingAs($user)->postJson('/api/auth/password', [
+            'current_password' => 'WrongPassword2026',
+            'password' => 'NewPassword2026',
+            'password_confirmation' => 'NewPassword2026',
+        ])->assertUnprocessable()->assertJsonPath('message', 'The current password is incorrect.');
+
+        $this->actingAs($user)->postJson('/api/auth/password', [
+            'current_password' => 'OldPassword2026',
+            'password' => 'NewPassword2026',
+            'password_confirmation' => 'NewPassword2026',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('NewPassword2026', $user->fresh()->password));
+        $this->assertDatabaseMissing('sessions', ['id' => 'other-device-session']);
     }
 
     public function test_verification_code_is_not_queued_when_gmail_app_password_is_missing(): void
@@ -383,6 +491,31 @@ class AuthenticationAndVerificationTest extends TestCase
 
         $this->assertDatabaseCount('verification_attempts', 1);
         $this->assertCount(1, Storage::disk('local')->allFiles('cor/'.$user->id));
+    }
+
+    public function test_unverified_email_students_can_browse_but_cannot_message_list_or_transact(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user)->getJson('/api/auth/listings')->assertOk();
+        $this->actingAs($user)->getJson('/api/auth/conversations')->assertOk();
+
+        $this->actingAs($user)->postJson('/api/auth/conversations', [])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Verify your WMSU email address before messaging, listing, or transacting.');
+        $this->actingAs($user)->postJson('/api/auth/listings', [])->assertForbidden();
+    }
+
+    public function test_students_without_an_approved_cor_cannot_message_list_or_transact(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->getJson('/api/auth/conversations')->assertOk();
+
+        $this->actingAs($user)->postJson('/api/auth/conversations', [])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Your COR must be approved for the current academic year before messaging, listing, or transacting.');
+        $this->actingAs($user)->postJson('/api/auth/listings', [])->assertForbidden();
     }
 
     private function registrationData(string $email): array

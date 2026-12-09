@@ -8,9 +8,8 @@
 
 .marketplace-shell .marketplace-heading {
   align-items: center;
-  background: var(--neo-paper, #fffdf7);
+  background: var(--neo-yellow, #ffda58);
   border: 2px solid var(--neo-ink, #211b1b);
-  border-left: 10px solid var(--neo-yellow, #ffda58);
   border-radius: 0.45rem;
   box-shadow: 3px 3px 0 var(--neo-ink, #211b1b);
   gap: 1.5rem;
@@ -93,6 +92,58 @@
   background: var(--neo-yellow, #ffda58);
   border-color: var(--neo-ink, #211b1b);
   color: var(--neo-ink, #211b1b);
+}
+
+.marketplace-discovery-spotlight {
+  background-color: var(--neo-paper, #fffdf7);
+  border: 1.5px solid var(--neo-ink, #211b1b);
+  border-radius: 999px;
+  box-shadow: 1px 1px 0 var(--neo-ink, #211b1b);
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+  transition: box-shadow 140ms ease;
+}
+
+.marketplace-discovery-spotlight:hover {
+  box-shadow: 2px 2px 0 var(--neo-ink, #211b1b);
+}
+
+.marketplace-shell .marketplace-discovery-spotlight > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  display: inline-flex;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.35rem 0.7rem;
+}
+
+.marketplace-discovery-spotlight.is-active {
+  background-color: var(--neo-yellow, #ffda58);
+}
+
+.marketplace-shell .marketplace-discovery-spotlight.is-active > button {
+  color: var(--neo-ink, #211b1b);
+}
+
+.marketplace-shell .marketplace-discovery-spotlight .marketplace-discovery-count {
+  align-items: center;
+  background: var(--neo-paper, #fffdf7);
+  border: 1px solid var(--neo-ink, #211b1b);
+  border-radius: 999px;
+  color: var(--neo-ink, #211b1b);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 800;
+  height: 1.45rem;
+  justify-content: center;
+  margin: 0;
+  min-width: 1.45rem;
+  padding: 0 0.25rem;
 }
 
 .marketplace-browse-layout {
@@ -284,7 +335,6 @@
 }
 
 @media (max-width: 480px) {
-  .marketplace-shell .marketplace-heading { border-left-width: 7px; }
   .marketplace-heading-actions { width: 100%; }
   .marketplace-heading-actions > * { flex: 1 1 auto; }
   .marketplace-sidebar .marketplace-filter-grid { grid-template-columns: minmax(0, 1fr); }
@@ -294,4 +344,5 @@
 @media (prefers-reduced-motion: reduce) {
   .marketplace-results .listing-card { transition: none; }
   .marketplace-results .listing-card:hover { transform: none; }
+  .marketplace-discovery-spotlight { transition: none; }
 }

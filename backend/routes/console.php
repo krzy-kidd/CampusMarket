@@ -23,3 +23,7 @@ Schedule::command('transactions:send-meetup-reminders')
 Schedule::command('messages:send-unread-reminders')
     ->everyFifteenMinutes()
     ->withoutOverlapping();
+
+Schedule::command('transactions:notify-lapsed-verifications')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping();

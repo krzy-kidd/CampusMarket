@@ -87,10 +87,6 @@ export function Badge({ variant = 'neutral', className = '', ...props }) {
   return <span {...props} className={`ui-badge ui-badge-${variant} ${className}`.trim()} />
 }
 
-export function PageContainer({ as: Component = 'main', className = '', ...props }) {
-  return <Component {...props} className={`ui-page-container ${className}`.trim()} />
-}
-
 export function Modal({ open, onClose, title, children, actions, className = '' }) {
   const titleId = useId()
   const dialogRef = useRef(null)

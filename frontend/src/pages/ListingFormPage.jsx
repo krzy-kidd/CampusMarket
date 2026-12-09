@@ -13,6 +13,7 @@ export function ListingFormPage() {
   const isEditing = Boolean(listingId)
   const [form, setForm] = useState({
     category_id: '',
+    subcategory_id: '',
     title: '',
     description: '',
     price: '',
@@ -123,6 +124,17 @@ export function ListingFormPage() {
     })
     setSelectedPhotos((current) => [...current, ...newPhotos])
     setError('')
+  }
+
+  function removeSelectedPhoto(indexToRemove) {
+    setSelectedPhotos((current) => {
+      const target = current[indexToRemove]
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl)
+        selectedPhotoUrlsRef.current.delete(target.previewUrl)
+      }
+      return current.filter((_, index) => index !== indexToRemove)
+    })
   }
 
   async function submit(event) {
@@ -325,7 +337,16 @@ export function ListingFormPage() {
                 {selectedPhotos.map(({ file, previewUrl }, index) => (
                   <figure className="selected-image" key={`${file.name}-${file.lastModified}-${index}`}>
                     <img src={previewUrl} alt={`Preview ${index + 1}: ${file.name}`} />
-                    <figcaption>{file.name}</figcaption>
+                    <figcaption>
+                      <span>{file.name}</span>
+                      <button
+                        type="button"
+                        className="text-button danger-text"
+                        onClick={() => removeSelectedPhoto(index)}
+                      >
+                        Remove
+                      </button>
+                    </figcaption>
                   </figure>
                 ))}
               </div>

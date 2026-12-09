@@ -5,14 +5,10 @@ import api, { getCachedGet } from '../lib/api.js'
 import { formatDateTime as formatMessageDate, formatPrice } from '../lib/formatters.js'
 import { getErrorMessage } from '../lib/http.js'
 import useVisiblePolling from '../lib/useVisiblePolling.js'
-
-const STATUS_LABELS = {
-  pending_agreement: 'Awaiting meetup confirmation',
-  meetup_arranged: 'Meetup arranged',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  disputed: 'Under review',
-}
+import useSession from '../components/useSession.js'
+import VerificationRequiredModal from '../components/VerificationRequiredModal.jsx'
+import { needsFullVerification } from '../lib/verification.js'
+import { STATUS_LABELS, signInFor } from '../lib/transactionUtils.js'
 
 const QUICK_REPLIES = [
   'Would you be available to meet at a public campus spot? Please suggest a time.',
@@ -20,10 +16,6 @@ const QUICK_REPLIES = [
   'Could we reschedule? Please suggest another public campus location, date, and time.',
   'Can you confirm the item condition and what is included?',
 ]
-
-function signInFor(returnTo, navigate) {
-  navigate('/login', { replace: true, state: { returnTo } })
-}
 
 export function MessagesPage() {
   const navigate = useNavigate()
@@ -178,10 +170,12 @@ export function MessagesPage() {
   )
 }
 
-export function MessageThreadPage() {
+function MessageThreadPage() {
   const { conversationId } = useParams()
   const navigate = useNavigate()
   const { adminPreview = false } = useOutletContext() || {}
+  const session = useSession()
+  const [verificationPromptOpen, setVerificationPromptOpen] = useState(false)
   const [conversation, setConversation] = useState(null)
   const [messages, setMessages] = useState([])
   const [nextCursor, setNextCursor] = useState(null)
@@ -194,6 +188,11 @@ export function MessageThreadPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const messagesEndRef = useRef(null)
   const shouldScrollToBottom = useRef(true)
+  const hasActiveTransaction = Boolean(
+    conversation?.transaction
+    && ['pending_agreement', 'meetup_arranged', 'disputed'].includes(conversation.transaction.transaction_status),
+  )
+  const needsVerification = needsFullVerification(session.user) && !hasActiveTransaction
 
   useEffect(() => {
     let active = true
@@ -279,6 +278,10 @@ export function MessageThreadPage() {
   async function sendMessage(event) {
     event.preventDefault()
     if (adminPreview) return
+    if (needsVerification) {
+      setVerificationPromptOpen(true)
+      return
+    }
     const cleanMessage = messageText.trim()
     if (!cleanMessage || busy) return
 
@@ -305,6 +308,10 @@ export function MessageThreadPage() {
 
   async function requestPurchase() {
     if (adminPreview) return
+    if (needsVerification) {
+      setVerificationPromptOpen(true)
+      return
+    }
     setRequestingPurchase(true)
     setError('')
     try {
@@ -410,11 +417,37 @@ export function MessageThreadPage() {
             Read-only admin preview: messages cannot be sent, purchase requests are disabled, and viewing this conversation does not mark messages as read.
           </p>
         )}
-        {conversation.transaction && conversation.transaction.transaction_status !== 'cancelled' ? (
+        {conversation.transaction && !['cancelled', 'completed'].includes(conversation.transaction.transaction_status) ? (
           <div className="conversation-transaction-banner">
             <p>
               Purchase request · {formatPrice(conversation.transaction.agreed_price)} ·{' '}
               {STATUS_LABELS[conversation.transaction.transaction_status] || conversation.transaction.transaction_status}
+            </p>
+            <Button to={`/transactions/${conversation.transaction.id}`} variant="secondary">
+              View transaction
+            </Button>
+          </div>
+        ) : conversation.transaction?.transaction_status === 'completed'
+          && conversation.current_user_role === 'buyer'
+          && conversation.listing.listing_status === 'available'
+          && !conversation.messaging_blocked ? (
+          <div className="conversation-transaction-banner">
+            <p>
+              Previous purchase completed · This listing is still available at {formatPrice(conversation.listing.price)}.
+            </p>
+            <Button to={`/transactions/${conversation.transaction.id}`} variant="secondary">
+              View completed transaction
+            </Button>
+            {!adminPreview && (
+              <Button disabled={requestingPurchase} onClick={requestPurchase}>
+                {requestingPurchase ? 'Creating request…' : 'Start a new purchase request'}
+              </Button>
+            )}
+          </div>
+        ) : conversation.transaction?.transaction_status === 'completed' ? (
+          <div className="conversation-transaction-banner">
+            <p>
+              Purchase request · {formatPrice(conversation.transaction.agreed_price)} · Completed
             </p>
             <Button to={`/transactions/${conversation.transaction.id}`} variant="secondary">
               View transaction
@@ -488,6 +521,14 @@ export function MessageThreadPage() {
             Messaging is unavailable in this conversation. Blocking does not change any active transaction; use its report and cancellation options if needed.
           </p>
         )}
+        {needsVerification && !adminPreview && !conversation.messaging_blocked && (
+          <p className="account-notice" role="note">
+            Your account is limited to browsing until it is fully verified.
+            {' '}
+            <Link className="text-link" to="/account">Complete verification</Link>
+            {' '}to send messages or request purchases.
+          </p>
+        )}
         {adminPreview ? (
           <p className="conversation-purchase-note">Message composition is disabled in this preview.</p>
         ) : conversation.messaging_blocked ? null : (
@@ -523,6 +564,12 @@ export function MessageThreadPage() {
           </form>
         )}
       </section>
+      <VerificationRequiredModal
+        open={verificationPromptOpen}
+        onClose={() => setVerificationPromptOpen(false)}
+        emailVerified={Boolean(session.user?.email_verified)}
+        action="send messages or request a purchase"
+      />
     </main>
   )
 }

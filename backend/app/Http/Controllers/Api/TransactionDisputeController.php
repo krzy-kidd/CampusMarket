@@ -84,7 +84,7 @@ class TransactionDisputeController extends Controller
             throw $exception;
         }
 
-        AdminNotifier::send('A transaction was reported and needs admin dispute review.');
+        AdminNotifier::send('A transaction was reported and needs admin dispute review.', 'email_admin_dispute_reviews');
 
         return response()->json(['transaction' => TransactionPresenter::present($transaction, $user->id)]);
     }

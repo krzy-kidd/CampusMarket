@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Admin;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\UserSessions;
 use App\Support\WmsuAcademicCatalog;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
@@ -15,9 +16,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Laravel\Sanctum\TransientToken;
 use Throwable;
 
@@ -27,6 +30,9 @@ class AuthController extends Controller
     {
         $request->merge([
             'email' => Str::lower(trim((string) $request->input('email'))),
+            'first_name' => is_string($request->input('first_name')) ? trim($request->input('first_name')) : $request->input('first_name'),
+            'last_name' => is_string($request->input('last_name')) ? trim($request->input('last_name')) : $request->input('last_name'),
+            'section' => is_string($request->input('section')) ? (trim($request->input('section')) ?: null) : $request->input('section'),
         ]);
 
         $studentLevel = (string) $request->input('student_level', '');
@@ -58,7 +64,7 @@ class AuthController extends Controller
                 Rule::in($yearLevels),
             ],
             'section' => ['nullable', 'string', 'max:50'],
-            'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
+            'password' => $this->passwordRules(),
         ]);
 
         unset($validated['student_level']);
@@ -92,12 +98,18 @@ class AuthController extends Controller
             'email' => Str::lower(trim((string) $request->input('email'))),
         ]);
 
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:255'],
+            'remember' => ['sometimes', 'boolean'],
         ]);
 
-        if (! Auth::guard('web')->attempt($credentials)) {
+        $credentials = [
+            'email' => $validated['email'],
+            'password' => $validated['password'],
+        ];
+
+        if (! Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
             $this->recordFailedAdminLogin($credentials['email']);
 
             return response()->json([
@@ -106,6 +118,10 @@ class AuthController extends Controller
         }
 
         $user = Auth::guard('web')->user();
+        $user->loadMissing('admin');
+        if ($user->admin !== null) {
+            $user->admin->setRelation('user', $user);
+        }
 
         if ($user->account_status !== 'active'
             || ($user->admin && ! $user->admin->isActiveVerificationAdmin())) {
@@ -125,6 +141,18 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
+        if ($user->single_device_session
+            && config('session.driver') === 'database'
+            && UserSessions::activeOthers($user, $request->session()->getId())->isNotEmpty()) {
+            Auth::guard('web')->logoutCurrentDevice();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return response()->json([
+                'message' => 'This account is already signed in on another device. Sign out there first, or reset your password if you no longer have access to that device.',
+            ], 409);
+        }
+
         return response()->json([
             'message' => 'Signed in successfully.',
             'user' => $this->userPayload($user),
@@ -138,7 +166,9 @@ class AuthController extends Controller
         if ($accessToken && ! ($accessToken instanceof TransientToken)) {
             $accessToken->delete();
         } else {
+            $user = $request->user();
             Auth::guard('web')->logout();
+            $user?->forceFill(['remember_token' => Str::random(60)])->save();
         }
 
         if ($request->hasSession()) {
@@ -152,6 +182,61 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => $this->userPayload($request->user())]);
+    }
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $request->merge([
+            'first_name' => is_string($request->input('first_name')) ? trim($request->input('first_name')) : $request->input('first_name'),
+            'last_name' => is_string($request->input('last_name')) ? trim($request->input('last_name')) : $request->input('last_name'),
+            'section' => is_string($request->input('section')) ? (trim($request->input('section')) ?: null) : $request->input('section'),
+        ]);
+
+        if ($request->hasAny(['college', 'course', 'student_level', 'email'])) {
+            return response()->json([
+                'message' => 'College, program, student level, and email changes require an administrator.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:100'],
+            'last_name' => ['required', 'string', 'max:100'],
+            'year_level' => ['nullable', 'string', Rule::in(['First year', 'Second year', 'Third year', 'Fourth year', 'Fifth year'])],
+            'section' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $user = $request->user();
+        $user->update($validated);
+
+        return response()->json([
+            'message' => 'Your profile details were updated.',
+            'user' => $this->userPayload($user),
+        ]);
+    }
+
+    public function notificationPreferences(Request $request): JsonResponse
+    {
+        return response()->json(['preferences' => $request->user()->notificationPreferences()]);
+    }
+
+    public function updateNotificationPreferences(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $rules = array_fill_keys(
+            array_keys($user->notificationPreferenceDefaults()),
+            ['sometimes', 'boolean'],
+        );
+        $validated = $request->validate($rules);
+
+        $stored = is_array($user->notification_preferences) ? $user->notification_preferences : [];
+        $user->forceFill([
+            'notification_preferences' => array_merge($stored, $validated),
+        ])->save();
+
+        return response()->json([
+            'message' => 'Your notification preferences were saved.',
+            'preferences' => $user->notificationPreferences(),
+        ]);
     }
 
     public function sendVerificationCode(Request $request): JsonResponse
@@ -252,7 +337,11 @@ class AuthController extends Controller
         $validated = $request->validate(['email' => ['required', 'email']]);
         $validated['email'] = Str::lower(trim($validated['email']));
 
-        Password::sendResetLink($validated);
+        $status = Password::sendResetLink($validated);
+
+        if ($status !== Password::RESET_LINK_SENT) {
+            Log::warning('Password reset link was not sent.', ['status' => $status]);
+        }
 
         return response()->json([
             'message' => 'If an account exists for that email address, a password reset link will be sent.',
@@ -264,7 +353,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
+            'password' => $this->passwordRules(),
         ]);
         $validated['email'] = Str::lower(trim($validated['email']));
 
@@ -288,11 +377,60 @@ class AuthController extends Controller
         return response()->json(['message' => 'Your password has been reset. You can now sign in.']);
     }
 
+    public function changePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => $this->passwordRules(),
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return response()->json(['message' => 'The current password is incorrect.'], 422);
+        }
+
+        if (Hash::check($validated['password'], $user->password)) {
+            return response()->json(['message' => 'Choose a password different from your current one.'], 422);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        $currentAccessToken = $user->currentAccessToken();
+        if ($currentAccessToken && ! ($currentAccessToken instanceof TransientToken)) {
+            $user->tokens()->whereKeyNot($currentAccessToken->getKey())->delete();
+        } else {
+            $user->tokens()->delete();
+        }
+
+        if ($request->hasSession()) {
+            DB::table('sessions')
+                ->where('user_id', $user->getAuthIdentifier())
+                ->where('id', '!=', $request->session()->getId())
+                ->delete();
+        }
+
+        return response()->json(['message' => 'Your password was changed. Any other signed-in devices have been signed out.']);
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function passwordRules(): array
+    {
+        return ['required', 'confirmed', PasswordRule::min(8)->letters()->numbers()->max(255)];
+    }
+
     private function userPayload(User $user): array
     {
-        $currentAcademicYear = AcademicYear::query()
-            ->where('is_current', true)
-            ->first(['id', 'academic_year']);
+        $currentAcademicYear = AcademicYear::current();
+        $admin = $user->admin;
+        if ($admin !== null) {
+            $admin->setRelation('user', $user);
+        }
 
         $verificationStatuses = $currentAcademicYear
             ? $user->verifications()
@@ -305,10 +443,15 @@ class AuthController extends Controller
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'email' => $user->email,
+            'student_level' => WmsuAcademicCatalog::levelForCourse($user->college, $user->course),
+            'college' => $user->college,
+            'course' => $user->course,
+            'year_level' => $user->year_level,
+            'section' => $user->section,
             'profile_photo_url' => $user->profilePhotoUrl(),
             'email_verified' => $user->hasVerifiedEmail(),
             'account_status' => $user->account_status,
-            'admin_role' => $user->admin?->isActiveVerificationAdmin() ? $user->admin->role : null,
+            'admin_role' => $admin?->isActiveVerificationAdmin() ? $admin->role : null,
             'current_academic_year' => $currentAcademicYear?->academic_year,
             'verification_status' => $verificationStatuses->first() ?? 'not_submitted',
             'is_verified_for_current_year' => $user->hasVerifiedEmail()

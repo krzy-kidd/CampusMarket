@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../lib/api.js'
-
-function getErrorMessage(error) {
-  return error.response?.data?.message || error.message
-}
+import { getErrorMessage } from '../lib/http.js'
 
 function HealthPage() {
   const [health, setHealth] = useState({ status: 'checking' })

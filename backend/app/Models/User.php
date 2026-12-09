@@ -39,6 +39,18 @@ use Throwable;
 ])]
 class User extends Authenticatable implements MustVerifyEmail
 {
+    public const NOTIFICATION_PREFERENCE_DEFAULTS = [
+        'email_transaction_updates' => true,
+        'email_unread_message_reminders' => true,
+    ];
+
+    public const ADMIN_NOTIFICATION_PREFERENCE_DEFAULTS = [
+        'email_admin_verification_submissions' => true,
+        'email_admin_marketplace_reports' => true,
+        'email_admin_dispute_reviews' => true,
+        'email_admin_student_account_alerts' => true,
+    ];
+
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
@@ -53,6 +65,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'email_verification_code_expires_at' => 'datetime',
             'email_verification_code_attempts' => 'integer',
+            'notification_preferences' => 'array',
+            'single_device_session' => 'boolean',
             'password' => 'hashed',
         ];
     }
@@ -100,17 +114,61 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function isVerifiedForCurrentAcademicYear(): bool
     {
-        $academicYearId = AcademicYear::query()
-            ->where('is_current', true)
-            ->value('id');
+        if (! $this->hasVerifiedEmail() || $this->account_status !== 'active') {
+            return false;
+        }
 
-        return $this->hasVerifiedEmail()
-            && $this->account_status === 'active'
-            && $academicYearId !== null
+        $academicYearId = AcademicYear::currentId();
+
+        return $academicYearId !== null
             && $this->verifications()
                 ->where('academic_year_id', $academicYearId)
                 ->where('submission_status', 'approved')
                 ->exists();
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function notificationPreferences(): array
+    {
+        return $this->mergeNotificationPreferences($this->notificationPreferenceDefaults());
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function notificationPreferenceDefaults(): array
+    {
+        return $this->hasActiveAdminRole()
+            ? self::ADMIN_NOTIFICATION_PREFERENCE_DEFAULTS
+            : self::NOTIFICATION_PREFERENCE_DEFAULTS;
+    }
+
+    public function hasActiveAdminRole(): bool
+    {
+        return $this->admin?->isActiveVerificationAdmin() ?? false;
+    }
+
+    public function wantsNotification(string $key): bool
+    {
+        $defaults = self::NOTIFICATION_PREFERENCE_DEFAULTS + self::ADMIN_NOTIFICATION_PREFERENCE_DEFAULTS;
+
+        return $this->mergeNotificationPreferences($defaults)[$key] ?? true;
+    }
+
+    /**
+     * @param  array<string, bool>  $defaults
+     * @return array<string, bool>
+     */
+    private function mergeNotificationPreferences(array $defaults): array
+    {
+        $stored = is_array($this->notification_preferences) ? $this->notification_preferences : [];
+
+        return array_map(
+            fn (mixed $value): bool => (bool) $value,
+            array_merge($defaults, array_intersect_key($stored, $defaults)),
+        );
     }
 
     public function profilePhotoUrl(): ?string

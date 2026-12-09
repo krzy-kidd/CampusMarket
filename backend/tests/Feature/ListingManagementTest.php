@@ -429,6 +429,32 @@ class ListingManagementTest extends TestCase
             ->assertJsonValidationErrors('sort');
     }
 
+    public function test_marketplace_search_escapes_sql_like_wildcards(): void
+    {
+        $seller = $this->createVerifiedStudent();
+        $category = $this->createCategory();
+
+        Listing::query()->create([
+            'seller_id' => $seller->id,
+            ...$this->listingDetails($category),
+            'title' => '100% Cotton Lab Gown',
+            'price' => '350.00',
+            'listing_status' => 'available',
+        ]);
+        Listing::query()->create([
+            'seller_id' => $seller->id,
+            ...$this->listingDetails($category),
+            'title' => '1000 Page Reviewer',
+            'price' => '350.00',
+            'listing_status' => 'available',
+        ]);
+
+        $this->getJson('/api/listings?'.http_build_query(['search' => '100%']))
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('listings.0.title', '100% Cotton Lab Gown');
+    }
+
     private function createVerifiedStudent(): User
     {
         $academicYear = AcademicYear::query()->firstOrCreate([

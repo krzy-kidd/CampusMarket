@@ -13,7 +13,7 @@ class EnsureStudentAccount
         $user = $request->user();
 
         abort_if(
-            $user->admin()->exists() && ! in_array($request->method(), ['GET', 'HEAD'], true),
+            ! in_array($request->method(), ['GET', 'HEAD'], true) && $user->admin()->exists(),
             403,
             'Administrator preview is read-only.',
         );

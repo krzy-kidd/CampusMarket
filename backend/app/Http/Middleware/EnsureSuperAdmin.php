@@ -10,10 +10,14 @@ class EnsureSuperAdmin
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $admin = $request->user()?->admin;
+        $user = $request->user();
+        $admin = $user?->admin;
+        if ($admin !== null && $user !== null) {
+            $admin->setRelation('user', $user);
+        }
 
         abort_unless(
-            $request->user()?->account_status === 'active'
+            $user?->account_status === 'active'
                 && $admin?->account_status === 'active'
                 && $admin?->role === 'super_admin',
             403,

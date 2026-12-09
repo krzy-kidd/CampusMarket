@@ -9,6 +9,8 @@ class AcademicCatalogController
 {
     public function __invoke(): JsonResponse
     {
-        return response()->json(WmsuAcademicCatalog::all());
+        return response()
+            ->json(WmsuAcademicCatalog::all())
+            ->header('Cache-Control', 'public, max-age=3600');
     }
 }

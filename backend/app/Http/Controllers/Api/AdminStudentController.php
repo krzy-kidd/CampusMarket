@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminNotice;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\ListingImage;
@@ -18,6 +19,7 @@ use App\Support\AdminAuditLogger;
 use App\Support\AdminNotifier;
 use App\Support\SqlFile;
 use App\Support\TransactionActivity;
+use App\Support\UserSessions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -168,6 +170,9 @@ class AdminStudentController extends Controller
 
                     $cancelledTransactions++;
                 }
+
+                UserSessions::endAll($user);
+                $user->tokens()->delete();
             }
 
             AdminAuditLogger::record($request, 'student_status_updated', 'user', $user->id);
@@ -176,7 +181,7 @@ class AdminStudentController extends Controller
         });
 
         if ($createdDisputeForReview) {
-            AdminNotifier::send('A transaction involving a non-active student account needs administrator review.');
+            AdminNotifier::send('A transaction involving a non-active student account needs administrator review.', 'email_admin_student_account_alerts');
         }
 
         return response()->json([
@@ -283,6 +288,11 @@ class AdminStudentController extends Controller
             DB::table('listing_moderation_history')->whereIn('listing_id', $listingIds)->delete();
             Listing::query()->whereIn('id', $listingIds)->delete();
             SqlFile::execute('notifications/delete_for_user', ['user_id' => $user->id]);
+            AdminNotice::query()
+                ->where(fn (Builder $query) => $query
+                    ->where('recipient_id', $user->id)
+                    ->orWhere('sender_id', $user->id))
+                ->delete();
 
             Verification::query()
                 ->where('reviewed_by', $user->id)
@@ -298,7 +308,7 @@ class AdminStudentController extends Controller
             VerificationAttempt::query()->whereIn('id', $attemptIds)->delete();
             Verification::query()->whereIn('id', $verificationIds)->delete();
 
-            DB::table('sessions')->where('user_id', $user->id)->delete();
+            UserSessions::endAll($user);
             $user->tokens()->delete();
 
             AdminAuditLogger::record($request, 'student_deleted', 'user', $user->id);

@@ -1,4 +1,5 @@
 const routeImporters = {
+  home: () => import('../pages/HomePage.jsx'),
   account: () => import('../pages/AccountPage.jsx'),
   admin: () => import('../pages/AdminPage.jsx'),
   auth: () => import('../pages/AuthPages.jsx'),
@@ -33,12 +34,13 @@ export function loadRouteModule(name) {
 }
 
 function routeChunkForPath(path) {
+  if (path === '/') return 'home'
   if (path === '/marketplace') return 'marketplace'
   if (path === '/dashboard') return 'dashboard'
   if (path === '/messages' || path.startsWith('/messages/')) return 'messages'
   if (path === '/notifications') return 'notifications'
   if (path === '/my-listings') return 'myListings'
-  if (path === '/admin' || path === '/verification-admin') return 'admin'
+  if (path === '/admin') return 'admin'
   if (path === '/account') return 'account'
   if (path === '/health') return 'health'
   if (path === '/favorites') return 'favorites'

@@ -10,7 +10,13 @@ async function mockStudentSession(page, profilePhotoUrl) {
         email: 'student@example.test',
         account_status: 'active',
         email_verified: true,
+        is_verified_for_current_year: true,
         admin_role: null,
+        student_level: 'undergraduate',
+        college: 'College of Computing Studies',
+        course: 'Bachelor of Science in Information Technology',
+        year_level: 'First year',
+        section: 'BSIT-1A',
         ...(profilePhotoUrl ? { profile_photo_url: profilePhotoUrl } : {}),
       },
     },
@@ -65,6 +71,25 @@ test('public landing page presents the campus marketplace and entry points', asy
   await expect(page.getByRole('link', { name: /browse marketplace/i })).toHaveAttribute('href', '/marketplace')
   await expect(page.getByRole('link', { name: /create account/i })).toHaveAttribute('href', '/register')
   await expect(page.getByText('Meet on campus')).toBeVisible()
+  await expect(page.locator('.landing-category-spotlight')).toHaveCount(5)
+  await expect(page.getByRole('link', { name: /textbooks and educational materials/i })).toHaveAttribute('href', '/marketplace')
+})
+
+test('homepage category shortcuts stay compact on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+
+  const firstCategory = page.locator('.landing-category-spotlight').first()
+  await expect(firstCategory).toBeVisible()
+  const box = await firstCategory.boundingBox()
+  const pageWidth = await page.locator('body').evaluate((body) => ({
+    clientWidth: body.clientWidth,
+    scrollWidth: body.scrollWidth,
+  }))
+
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeLessThan(80)
+  expect(pageWidth.scrollWidth).toBeLessThanOrEqual(pageWidth.clientWidth)
 })
 
 test('student can open their profile photo from account settings', async ({ page }) => {
@@ -84,11 +109,73 @@ test('student can open their profile photo from account settings', async ({ page
   await expect(page.getByRole('dialog').getByRole('img', { name: "Test Student's profile" })).toBeVisible()
 })
 
+test('student account shows registration details in the editable profile form', async ({ page }) => {
+  await mockStudentSession(page)
+  await page.route('**/api/auth/verification/status', (route) => route.fulfill({
+    json: { status: 'not_submitted', academic_year: '2026-2027', attempts: [] },
+  }))
+
+  await page.goto('/account')
+
+  const details = page.getByRole('region', { name: 'Student details' })
+  await expect(details.getByText('Undergraduate')).toBeVisible()
+  await expect(details.getByText('College of Computing Studies')).toBeVisible()
+  await expect(details.getByText('Bachelor of Science in Information Technology')).toBeVisible()
+  await expect(details.locator('dd').getByText('First year')).toBeVisible()
+  await expect(details.locator('dd').getByText('BSIT-1A')).toBeVisible()
+  await expect(details.getByLabel('Year level')).toHaveValue('First year')
+  await expect(details.getByLabel('Section')).toHaveValue('BSIT-1A')
+})
+
+test('seller verification badge does not overlap the name on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.route('**/api/users/99', (route) => route.fulfill({
+    json: {
+      seller: {
+        id: 99,
+        name: 'Student Name',
+        profile_photo_url: null,
+        college: 'College of Computing Studies',
+        course: 'BSIT',
+        year_level: 'First year',
+        is_verified: true,
+        rating_count: 0,
+        completed_sales_count: 0,
+        completed_purchases_count: 0,
+        cancelled_transactions_count: 0,
+        is_repeat_seller: false,
+        can_report: false,
+        listings: [],
+        reviews: [],
+      },
+    },
+  }))
+
+  await page.goto('/sellers/99')
+
+  const name = page.locator('.seller-profile-name')
+  const badge = page.locator('.seller-profile-badge')
+  await expect(name).toBeVisible()
+  await expect(badge).toBeVisible()
+
+  const nameBox = await name.boundingBox()
+  const badgeBox = await badge.boundingBox()
+  expect(
+    badgeBox.x >= nameBox.x + nameBox.width
+    || badgeBox.y >= nameBox.y + nameBox.height,
+  ).toBe(true)
+  await expect(badge).toHaveCSS('letter-spacing', 'normal')
+})
+
 test('marketplace cards expand to fill the results grid when there are few listings', async ({ page }) => {
   await page.setViewportSize({ width: 1365, height: 768 })
   await mockStudentSession(page)
   await page.route('**/api/categories', (route) => route.fulfill({
-    json: { categories: [], subcategories: [], popular_categories: [] },
+    json: {
+      categories: [{ id: 1, category_name: 'Clothing and Accessories' }],
+      subcategories: [],
+      popular_categories: [{ id: 1, category_name: 'Clothing and Accessories', listing_count: 2 }],
+    },
   }))
   await page.route('**/api/campus-locations', (route) => route.fulfill({
     json: { campus_locations: [] },
@@ -132,6 +219,12 @@ test('marketplace cards expand to fill the results grid when there are few listi
   }))
 
   await page.goto('/marketplace')
+
+  const popularCategory = page.getByRole('button', { name: 'Clothing and Accessories 2' })
+  const popularCategoryBox = await popularCategory.boundingBox()
+  expect(popularCategoryBox.height).toBeGreaterThanOrEqual(44)
+  await popularCategory.click()
+  await expect(popularCategory).toHaveAttribute('aria-pressed', 'true')
 
   const grid = page.getByRole('region', { name: 'Available products' })
   const cards = grid.locator('.listing-card')
@@ -442,4 +535,76 @@ test('unchanged transaction polls do not repeatedly refresh navigation counts', 
 
   expect(transactionRequests).toBeGreaterThan(1)
   expect(navigationSummaryRequests).toBe(requestsAfterInitialLoad)
+})
+
+test('super admin categories section loads subcategories and review moderation renders', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({
+    json: {
+      user: {
+        id: 1,
+        first_name: 'Super',
+        last_name: 'Admin',
+        email: 'super@wmsu.edu.ph',
+        account_status: 'active',
+        email_verified: true,
+        admin_role: 'super_admin',
+      },
+    },
+  }))
+  await page.route('**/api/auth/admin/dashboard', (route) => route.fulfill({
+    json: {
+      role: 'super_admin',
+      current_academic_year: '2026-2027',
+      pending_verifications: 0,
+      pending_reports: 0,
+      pending_disputes: 0,
+      active_listings: 0,
+      total_students: 0,
+      active_students: 0,
+      categories: 1,
+      active_admins: 1,
+      monthly_analytics: [],
+    },
+  }))
+  await page.route('**/api/auth/admin/verifications', (route) => route.fulfill({
+    json: { data: [], current_page: 1, last_page: 1 },
+  }))
+  await page.route('**/api/auth/admin/audit-logs', (route) => route.fulfill({
+    json: { data: [], current_page: 1, last_page: 1 },
+  }))
+  await page.route('**/api/auth/admin/categories', (route) => route.fulfill({
+    json: {
+      categories: [{ id: 10, category_name: 'Textbooks', listings_count: 2, subcategories_count: 1 }],
+    },
+  }))
+  await page.route('**/api/auth/admin/subcategories', (route) => route.fulfill({
+    json: {
+      subcategories: [{ id: 20, category_id: 10, subcategory_name: 'STEM Reviewers', listings_count: 2, category: { id: 10, category_name: 'Textbooks' } }],
+    },
+  }))
+  await page.route('**/api/auth/admin/reviews', (route) => route.fulfill({
+    json: {
+      data: [{
+        id: 5,
+        rating: 5,
+        comment: 'Smooth meetup on campus.',
+        moderation_status: 'visible',
+        moderation_reason: null,
+        moderation_history_count: 0,
+        reviewer: { first_name: 'Ana', last_name: 'Cruz' },
+        reviewed_user: { first_name: 'Ben', last_name: 'Lee' },
+      }],
+      current_page: 1,
+      last_page: 1,
+    },
+  }))
+
+  await page.goto('/admin')
+  const navigation = page.getByRole('navigation', { name: 'Admin sections' })
+
+  await navigation.getByRole('button', { name: 'Categories' }).click()
+  await expect(page.getByRole('heading', { name: 'STEM Reviewers' })).toBeVisible()
+
+  await navigation.getByRole('button', { name: 'Review moderation' }).click()
+  await expect(page.getByText('Smooth meetup on campus.')).toBeVisible()
 })

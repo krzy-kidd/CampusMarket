@@ -2,15 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { Button } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
+import { STATUS_LABELS as TRANSACTION_LABELS } from '../lib/transactionUtils.js'
 import './DashboardPage.css'
-
-const TRANSACTION_LABELS = {
-  pending_agreement: 'Awaiting meetup confirmation',
-  meetup_arranged: 'Meetup arranged',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-  disputed: 'Under review',
-}
 
 const TRANSACTION_CHART_STATUSES = [
   { key: 'pending_agreement', label: 'Awaiting confirmation', tone: 'pending' },

@@ -13,6 +13,7 @@ use App\Support\TransactionActivity;
 use App\Support\TransactionPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class TransactionPurchaseController extends Controller
@@ -74,6 +75,9 @@ class TransactionPurchaseController extends Controller
                 'seller:id,first_name,last_name,profile_photo_path',
             ]), true];
         });
+        if ($created) {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json([
             'transaction' => TransactionPresenter::present($transaction, $user->id),
@@ -136,6 +140,9 @@ class TransactionPurchaseController extends Controller
                 'seller:id,first_name,last_name,profile_photo_path',
             ]), true];
         });
+        if ($created) {
+            Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
+        }
 
         return response()->json([
             'transaction' => TransactionPresenter::present($transaction, $user->id),

@@ -12,6 +12,7 @@ import { formatDateTime } from '../components/admin/adminFormatting.js'
 const Reports = lazy(() => import('../components/admin/Reports.jsx').then((module) => ({ default: module.Reports })))
 const AdminListings = lazy(() => import('../components/admin/AdminListings.jsx').then((module) => ({ default: module.AdminListings })))
 const ReviewModeration = lazy(() => import('../components/admin/ReviewModeration.jsx').then((module) => ({ default: module.ReviewModeration })))
+const AdminNotices = lazy(() => import('../components/admin/AdminNotices.jsx').then((module) => ({ default: module.AdminNotices })))
 
 const sections = [
   ['overview', 'Overview'],
@@ -20,6 +21,7 @@ const sections = [
   ['disputes', 'Transaction disputes'],
   ['listings', 'Listing moderation'],
   ['reviews', 'Review moderation'],
+  ['notices', 'Direct notices'],
   ['campus-locations', 'Campus meetup locations'],
   ['academic-years', 'Academic years'],
   ['categories', 'Categories'],
@@ -36,6 +38,7 @@ const subAdminSectionKeys = new Set([
   'disputes',
   'listings',
   'reviews',
+  'notices',
 ])
 
 function fetchDashboard() {
@@ -149,6 +152,8 @@ function AdminPage() {
   function navigateSection(nextSection) {
     sectionRequestId.current += 1
     setRecords([])
+    setSubcategories([])
+    setForm({})
     setNextPage(null)
     setSectionLoading(true)
     setLoadingMore(false)
@@ -172,6 +177,7 @@ function AdminPage() {
         if (!active || requestId !== sectionRequestId.current) return
         if (summary) setDashboard(summary)
         setRecords(data.records)
+        setSubcategories(data.subcategories || [])
         setNextPage(data.nextPage)
         setPendingVerifications(data.pendingVerifications)
         setRecentAuditLogs(data.recentAuditLogs)
@@ -240,22 +246,24 @@ function AdminPage() {
     setMessage('')
     try {
       const { data: response } = await api[verb](`/api/auth/admin/${endpoint}`, payload)
-      const { data: account } = await getCurrentUser({ refresh: true })
-      cacheCurrentUser(account.user)
-      const lostSuperAdminAccess = isSuperAdmin && account.user.admin_role !== 'super_admin'
-      setUser(account.user)
+      if (endpoint.startsWith('admins')) {
+        const { data: account } = await getCurrentUser({ refresh: true })
+        cacheCurrentUser(account.user)
+        const lostSuperAdminAccess = isSuperAdmin && account.user.admin_role !== 'super_admin'
+        setUser(account.user)
 
-      if (lostSuperAdminAccess) {
-        sectionRequestId.current += 1
-        setDashboard(null)
-        setRecords([])
-        setNextPage(null)
-        setPendingVerifications([])
-        setRecentAuditLogs([])
-        setLoading(true)
-        setSectionLoading(true)
-        setSection('overview')
-        return true
+        if (lostSuperAdminAccess) {
+          sectionRequestId.current += 1
+          setDashboard(null)
+          setRecords([])
+          setNextPage(null)
+          setPendingVerifications([])
+          setRecentAuditLogs([])
+          setLoading(true)
+          setSectionLoading(true)
+          setSection('overview')
+          return true
+        }
       }
 
       if (requestId !== sectionRequestId.current) return false
@@ -474,6 +482,11 @@ function AdminPage() {
                 {section === 'reviews' && (
                   <Suspense fallback={<p className="status-detail" role="status">Loading review tools…</p>}>
                     <ReviewModeration records={records} busy={busy} onUpdate={update} />
+                  </Suspense>
+                )}
+                {section === 'notices' && (
+                  <Suspense fallback={<p className="status-detail" role="status">Loading notice tools…</p>}>
+                    <AdminNotices isSuperAdmin={isSuperAdmin} />
                   </Suspense>
                 )}
                 {isSuperAdmin && section === 'platform-settings' && (

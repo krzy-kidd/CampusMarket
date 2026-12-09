@@ -92,6 +92,23 @@ final class WmsuAcademicCatalog
         return null;
     }
 
+    public static function levelForCourse(?string $collegeName, ?string $course): ?string
+    {
+        if ($collegeName === null || $course === null) {
+            return null;
+        }
+
+        foreach (self::LEVELS as $level) {
+            foreach (self::courseOptions($level, $collegeName) as $option) {
+                if ($option['value'] === $course) {
+                    return $level;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static function undergraduateYearLevels(?string $track): array
     {
         $yearCount = match ($track) {

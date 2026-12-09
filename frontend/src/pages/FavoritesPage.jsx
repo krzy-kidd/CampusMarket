@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { Badge, Button, Card } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
-import { ensureCsrfCookie } from '../lib/http.js'
-
-function getErrorMessage(error) {
-  return error.response?.data?.message || error.message
-}
+import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
 
 export default function FavoritesPage() {
   const navigate = useNavigate()

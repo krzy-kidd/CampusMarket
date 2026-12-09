@@ -98,6 +98,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
         $this->travel(25)->hours();
         Artisan::call('transactions:expire-unanswered-unlocks');
+        $this->runAfterCommitCallbacks();
 
         $this->assertDatabaseHas('transactions', [
             'id' => $transactionId,
@@ -181,6 +182,7 @@ class TransactionDisputeAndUnlockTest extends TestCase
 
         $this->travel(23)->hours();
         Artisan::call('transactions:expire-unanswered-cancellations');
+        $this->runAfterCommitCallbacks();
 
         $this->assertDatabaseHas('transactions', [
             'id' => $transactionId,

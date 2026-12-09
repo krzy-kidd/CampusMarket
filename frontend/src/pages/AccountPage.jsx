@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
-import { Badge, Button, Card, FormField, TextInput } from '../components/ui.jsx'
+import { Badge, Button, Card, FormField, Modal, SelectInput, TextInput } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
-import { clearCurrentUserCache } from '../lib/session.js'
+import { cacheCurrentUser, clearCurrentUserCache } from '../lib/session.js'
+import ActiveSessions from '../components/ActiveSessions.jsx'
+import NotificationPreferences from '../components/NotificationPreferences.jsx'
 import CorFileViewer from '../components/CorFileViewer.jsx'
 import ProfilePhotoButton from '../components/ProfilePhotoButton.jsx'
+import useSession from '../components/useSession.js'
 
 const VERIFICATION_STATUSES = {
   not_configured: {
@@ -35,6 +38,12 @@ const VERIFICATION_STATUSES = {
   },
 }
 
+const STUDENT_LEVEL_LABELS = {
+  undergraduate: 'Undergraduate',
+  graduate: 'Graduate',
+  post_baccalaureate: 'Post-baccalaureate',
+}
+
 async function fetchAccountData(account, { refreshVerification = false } = {}) {
   if (account.admin_role) return { account, verification: null }
 
@@ -49,6 +58,7 @@ export function AccountPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user: sessionUser = null } = useOutletContext() || {}
+  const { refreshSession } = useSession()
   const [account, setAccount] = useState(sessionUser)
   const cachedVerification = getCachedGet('/api/auth/verification/status')
   const [verification, setVerification] = useState(() => cachedVerification?.data || null)
@@ -60,11 +70,23 @@ export function AccountPage() {
   const [selectedPhotoName, setSelectedPhotoName] = useState('')
   const [loading, setLoading] = useState(!sessionUser?.admin_role && !cachedVerification)
   const [retryKey, setRetryKey] = useState(0)
+  const [passwordForm, setPasswordForm] = useState({ current_password: '', password: '', password_confirmation: '' })
+  const [passwordFeedback, setPasswordFeedback] = useState({ error: '', message: '' })
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [logoutOpen, setLogoutOpen] = useState(false)
+  const [detailsForm, setDetailsForm] = useState(() => ({
+    first_name: sessionUser?.first_name || '',
+    last_name: sessionUser?.last_name || '',
+    year_level: sessionUser?.year_level || '',
+    section: sessionUser?.section || '',
+  }))
+  const [detailsFeedback, setDetailsFeedback] = useState({ error: '', message: '' })
+  const [detailsBusy, setDetailsBusy] = useState(false)
 
   async function loadAccount({ refreshVerification = true } = {}) {
     try {
       const data = await fetchAccountData(sessionUser, { refreshVerification })
-      setAccount(current => current || data.account)
+      setAccount(data.account)
       setVerification(data.verification)
       setLoading(false)
       setError('')
@@ -133,7 +155,7 @@ export function AccountPage() {
       setMessage(data.message)
       form.reset()
       setSelectedCorName('')
-      await loadAccount()
+      await Promise.all([loadAccount(), refreshSession({ force: true }).catch(() => {})])
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -159,7 +181,7 @@ export function AccountPage() {
       setMessage(data.message)
       form.reset()
       setSelectedPhotoName('')
-      await loadAccount()
+      await Promise.all([loadAccount(), refreshSession({ force: true }).catch(() => {})])
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -176,6 +198,7 @@ export function AccountPage() {
       const { data } = await api.delete('/api/auth/profile/photo')
       setAccount((current) => current ? { ...current, profile_photo_url: data.profile_photo_url } : current)
       setMessage(data.message)
+      refreshSession({ force: true }).catch(() => {})
     } catch (requestError) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -189,6 +212,53 @@ export function AccountPage() {
     setRefreshing(false)
   }
 
+  function updatePasswordForm(event) {
+    setPasswordForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+  }
+
+  function updateDetailsForm(event) {
+    setDetailsForm((current) => ({ ...current, [event.target.name]: event.target.value }))
+  }
+
+  async function saveDetails(event) {
+    event.preventDefault()
+    setDetailsBusy(true)
+    setDetailsFeedback({ error: '', message: '' })
+    try {
+      await ensureCsrfCookie()
+      const { data } = await api.patch('/api/auth/profile', detailsForm)
+      setAccount((current) => (current ? { ...current, ...data.user } : data.user))
+      cacheCurrentUser(data.user)
+      setDetailsFeedback({ error: '', message: data.message })
+    } catch (requestError) {
+      setDetailsFeedback({ error: getErrorMessage(requestError), message: '' })
+    } finally {
+      setDetailsBusy(false)
+    }
+  }
+
+  async function submitPasswordChange(event) {
+    event.preventDefault()
+    setPasswordFeedback({ error: '', message: '' })
+
+    if (passwordForm.password !== passwordForm.password_confirmation) {
+      setPasswordFeedback({ error: 'The password confirmation does not match.', message: '' })
+      return
+    }
+
+    setPasswordBusy(true)
+    try {
+      await ensureCsrfCookie()
+      const { data } = await api.post('/api/auth/password', passwordForm)
+      setPasswordForm({ current_password: '', password: '', password_confirmation: '' })
+      setPasswordFeedback({ error: '', message: data.message })
+    } catch (requestError) {
+      setPasswordFeedback({ error: getErrorMessage(requestError), message: '' })
+    } finally {
+      setPasswordBusy(false)
+    }
+  }
+
   async function logout() {
     setBusy(true)
     try {
@@ -199,6 +269,7 @@ export function AccountPage() {
     } catch (requestError) {
       setError(getErrorMessage(requestError))
       setBusy(false)
+      setLogoutOpen(false)
     }
   }
 
@@ -273,6 +344,75 @@ export function AccountPage() {
             </form>
           </div>
         </section>
+        {!account.admin_role && (
+          <Card as="section" className="verification-panel account-details-panel" aria-labelledby="student-details-heading">
+            <div className="verification-panel-heading">
+              <div>
+                <p className="eyebrow">Account details</p>
+                <h2 id="student-details-heading">Student details</h2>
+              </div>
+            </div>
+            <dl className="account-details-grid">
+              <div>
+                <dt>Name</dt>
+                <dd>{account.first_name} {account.last_name}</dd>
+              </div>
+              <div>
+                <dt>WMSU email</dt>
+                <dd>{account.email}</dd>
+              </div>
+              <div>
+                <dt>Student level</dt>
+                <dd>{STUDENT_LEVEL_LABELS[account.student_level] || 'Not recorded'}</dd>
+              </div>
+              <div>
+                <dt>College</dt>
+                <dd>{account.college || 'Not recorded'}</dd>
+              </div>
+              <div>
+                <dt>Program and major</dt>
+                <dd>{account.course || 'Not recorded'}</dd>
+              </div>
+              <div>
+                <dt>Year level</dt>
+                <dd>{account.year_level || (account.student_level === 'undergraduate' ? 'Not recorded' : 'Not applicable')}</dd>
+              </div>
+              <div>
+                <dt>Section</dt>
+                <dd>{account.section || 'Not provided'}</dd>
+              </div>
+            </dl>
+            <form className="account-form" onSubmit={saveDetails}>
+              <div className="form-grid">
+                <FormField label="First name">
+                  <TextInput name="first_name" value={detailsForm.first_name} onChange={updateDetailsForm} required maxLength="100" autoComplete="given-name" />
+                </FormField>
+                <FormField label="Last name">
+                  <TextInput name="last_name" value={detailsForm.last_name} onChange={updateDetailsForm} required maxLength="100" autoComplete="family-name" />
+                </FormField>
+              </div>
+              <div className="form-grid">
+                <FormField label="Year level">
+                  <SelectInput name="year_level" value={detailsForm.year_level} onChange={updateDetailsForm}>
+                    <option value="">Not applicable</option>
+                    {['First year', 'Second year', 'Third year', 'Fourth year', 'Fifth year'].map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </SelectInput>
+                </FormField>
+                <FormField label="Section">
+                  <TextInput name="section" value={detailsForm.section} onChange={updateDetailsForm} maxLength="50" />
+                </FormField>
+              </div>
+              {detailsFeedback.error && <p className="form-error" role="alert">{detailsFeedback.error}</p>}
+              {detailsFeedback.message && <p className="form-message" role="status">{detailsFeedback.message}</p>}
+              <Button type="submit" disabled={detailsBusy}>
+                {detailsBusy ? 'Saving…' : 'Save details'}
+              </Button>
+            </form>
+            <p>College, program, student level, and WMSU email changes are handled by an administrator.</p>
+          </Card>
+        )}
         <div className="status-actions">
           {!account.admin_role && (
             <Link className="primary-link" to="/dashboard">Open student dashboard</Link>
@@ -372,9 +512,76 @@ export function AccountPage() {
             </ol>
           )}
         </Card>}
+        <Card className="verification-panel">
+          <div className="verification-panel-heading">
+            <div>
+              <p className="eyebrow">Account security</p>
+              <h2>Password</h2>
+            </div>
+          </div>
+          <p>Use at least 8 characters with at least one letter and one number. Changing your password signs out your other devices.</p>
+          <form className="account-form" onSubmit={submitPasswordChange}>
+            <FormField label="Current password">
+              <TextInput
+                name="current_password"
+                type="password"
+                autoComplete="current-password"
+                value={passwordForm.current_password}
+                onChange={updatePasswordForm}
+                required
+              />
+            </FormField>
+            <FormField label="New password" hint="At least 8 characters with a letter and a number.">
+              <TextInput
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                minLength="8"
+                maxLength="255"
+                value={passwordForm.password}
+                onChange={updatePasswordForm}
+                required
+              />
+            </FormField>
+            <FormField label="Confirm new password">
+              <TextInput
+                name="password_confirmation"
+                type="password"
+                autoComplete="new-password"
+                value={passwordForm.password_confirmation}
+                onChange={updatePasswordForm}
+                required
+              />
+            </FormField>
+            {passwordFeedback.error && <p className="form-error" role="alert">{passwordFeedback.error}</p>}
+            {passwordFeedback.message && <p className="form-message" role="status">{passwordFeedback.message}</p>}
+            <Button type="submit" disabled={passwordBusy}>
+              {passwordBusy ? 'Changing password…' : 'Change password'}
+            </Button>
+          </form>
+        </Card>
+        <ActiveSessions />
+        <NotificationPreferences />
         <div className="verification-account-actions">
-          <Button type="button" variant="secondary" onClick={logout} disabled={busy}>Sign out</Button>
+          <Button type="button" variant="secondary" onClick={() => setLogoutOpen(true)} disabled={busy}>Sign out</Button>
         </div>
+        <Modal
+          open={logoutOpen}
+          onClose={() => {
+            if (!busy) setLogoutOpen(false)
+          }}
+          title="Sign out of RECREO?"
+          actions={(
+            <>
+              <Button variant="secondary" onClick={() => setLogoutOpen(false)} disabled={busy}>Cancel</Button>
+              <Button onClick={logout} disabled={busy}>
+                {busy ? 'Signing out…' : 'Sign out'}
+              </Button>
+            </>
+          )}
+        >
+          <p>Are you sure you want to sign out? You will need to sign in again to message sellers, manage listings, or view your transactions.</p>
+        </Modal>
       </section>
     </main>
   )

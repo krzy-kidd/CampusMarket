@@ -19,9 +19,8 @@ class VerificationController extends Controller
 {
     public function status(Request $request): JsonResponse
     {
-        $this->ensureStudentAccount($request);
-
-        $academicYear = AcademicYear::query()->where('is_current', true)->first();
+        $user = $request->user();
+        $academicYear = AcademicYear::current();
 
         if (! $academicYear) {
             return response()->json([
@@ -33,15 +32,19 @@ class VerificationController extends Controller
         }
 
         $verification = Verification::query()
-            ->where('user_id', $request->user()->id)
+            ->where('user_id', $user->id)
             ->where('academic_year_id', $academicYear->id)
             ->with('attempts:id,verification_id,attempt_number,submission_status,admin_notes,reviewed_at,created_at')
             ->first();
 
+        $status = $verification?->submission_status ?? 'not_submitted';
+
         return response()->json([
             'academic_year' => $academicYear->academic_year,
-            'status' => $verification?->submission_status ?? 'not_submitted',
-            'is_verified' => $request->user()->isVerifiedForCurrentAcademicYear(),
+            'status' => $status,
+            'is_verified' => $user->hasVerifiedEmail()
+                && $user->account_status === 'active'
+                && $status === 'approved',
             'attempts' => $verification?->attempts
                 ->map(fn (VerificationAttempt $attempt): array => $this->attemptPayload($attempt))
                 ->values() ?? [],
@@ -50,8 +53,6 @@ class VerificationController extends Controller
 
     public function history(Request $request): JsonResponse
     {
-        $this->ensureStudentAccount($request);
-
         $attempts = VerificationAttempt::query()
             ->whereHas('verification', fn ($query) => $query->where('user_id', $request->user()->id))
             ->with('verification.academicYear:id,academic_year')
@@ -72,9 +73,7 @@ class VerificationController extends Controller
 
     public function submit(Request $request): JsonResponse
     {
-        $this->ensureStudentAccount($request);
-
-        $academicYear = AcademicYear::query()->where('is_current', true)->first();
+        $academicYear = AcademicYear::current();
 
         if (! $academicYear) {
             return response()->json([
@@ -163,7 +162,7 @@ class VerificationController extends Controller
             throw $exception;
         }
 
-        AdminNotifier::send('A student COR submission is ready for review.');
+        AdminNotifier::send('A student COR submission is ready for review.', 'email_admin_verification_submissions');
 
         return response()->json([
             'message' => 'Your COR was submitted for review.',
@@ -173,8 +172,13 @@ class VerificationController extends Controller
 
     public function file(Request $request, VerificationAttempt $attempt): StreamedResponse
     {
-        $isOwner = $attempt->verification()->where('user_id', $request->user()->id)->exists();
-        $isAdmin = $request->user()->admin?->isActiveVerificationAdmin() ?? false;
+        $user = $request->user();
+        $isOwner = $attempt->verification()->where('user_id', $user->id)->exists();
+        $admin = $user->admin;
+        if ($admin !== null) {
+            $admin->setRelation('user', $user);
+        }
+        $isAdmin = $admin?->isActiveVerificationAdmin() ?? false;
 
         abort_unless($isOwner || $isAdmin, 403, 'You are not authorized to view this COR document.');
         abort_unless(str_starts_with($attempt->cor_file_path, 'cor/'), 404);
@@ -185,16 +189,6 @@ class VerificationController extends Controller
             'cor-document.'.pathinfo($attempt->cor_file_path, PATHINFO_EXTENSION),
             ['Cache-Control' => 'private, no-store'],
             'inline',
-        );
-    }
-
-    private function ensureStudentAccount(Request $request): void
-    {
-        abort_if(
-            $request->user()->admin()->exists()
-                && ! in_array($request->method(), ['GET', 'HEAD'], true),
-            403,
-            'Administrator preview is read-only.',
         );
     }
 

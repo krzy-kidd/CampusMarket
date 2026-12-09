@@ -64,7 +64,7 @@ class SendUnreadMessageReminders extends Command
             }
 
             $recipient = User::query()->find($candidate->user_id);
-            if ($recipient?->hasVerifiedEmail()) {
+            if ($recipient?->hasVerifiedEmail() && $recipient->wantsNotification('email_unread_message_reminders')) {
                 try {
                     $recipient->notify(new UnreadMessageReminderEmail(
                         $senderName,

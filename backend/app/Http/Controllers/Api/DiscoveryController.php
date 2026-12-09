@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Listing;
+use App\Models\Review;
 use App\Models\Subcategory;
 use App\Support\SqlFile;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,39 +33,47 @@ class DiscoveryController extends Controller
             'exclude_favorite_user_id' => $userId,
             'viewer_blocker_id' => $userId,
             'seller_blocker_id' => $userId,
-            'score_college' => $college,
-            'score_course' => $course,
-            'favorite_score_user_id' => $userId,
-            'saved_search_score_user_id' => $userId,
         ]);
+
+        $ratingStats = Review::query()
+            ->selectRaw('reviewed_user_id, AVG(rating) AS rating_average, COUNT(*) AS rating_count')
+            ->whereIn('reviewed_user_id', array_map(fn (object $listing): int => (int) $listing->seller_id, $rows))
+            ->where('moderation_status', 'visible')
+            ->groupBy('reviewed_user_id')
+            ->get()
+            ->keyBy('reviewed_user_id');
 
         return response()->json([
             'based_on' => $user->course,
-            'recommendations' => array_map(fn (object $listing): array => [
-                'id' => (int) $listing->id,
-                'title' => $listing->title,
-                'price' => $listing->price,
-                'listing_status' => 'available',
-                'quantity_available' => (int) $listing->quantity_available,
-                'condition_rating' => (int) $listing->condition_rating,
-                'recommendation_reason' => $listing->recommendation_reason,
-                'category' => [
-                    'id' => (int) $listing->category_id,
-                    'name' => $listing->category_name,
-                ],
-                'subcategory' => null,
-                'seller' => [
-                    'id' => (int) $listing->seller_id,
-                    'first_name' => $listing->seller_first_name,
-                    'last_name' => $listing->seller_last_name,
-                    'is_verified' => true,
-                    'rating_average' => null,
-                    'rating_count' => 0,
-                ],
-                'images' => $listing->image_url ? [[
-                    'url' => $imageDisk->url($listing->image_url),
-                ]] : [],
-            ], $rows),
+            'recommendations' => array_map(function (object $listing) use ($imageDisk, $ratingStats): array {
+                $stats = $ratingStats->get((int) $listing->seller_id);
+
+                return [
+                    'id' => (int) $listing->id,
+                    'title' => $listing->title,
+                    'price' => $listing->price,
+                    'listing_status' => 'available',
+                    'quantity_available' => (int) $listing->quantity_available,
+                    'condition_rating' => (int) $listing->condition_rating,
+                    'recommendation_reason' => $listing->recommendation_reason,
+                    'category' => [
+                        'id' => (int) $listing->category_id,
+                        'name' => $listing->category_name,
+                    ],
+                    'subcategory' => null,
+                    'seller' => [
+                        'id' => (int) $listing->seller_id,
+                        'first_name' => $listing->seller_first_name,
+                        'last_name' => $listing->seller_last_name,
+                        'is_verified' => true,
+                        'rating_average' => $stats?->rating_average === null ? null : round((float) $stats->rating_average, 2),
+                        'rating_count' => (int) ($stats?->rating_count ?? 0),
+                    ],
+                    'images' => $listing->image_url ? [[
+                        'url' => $imageDisk->url($listing->image_url),
+                    ]] : [],
+                ];
+            }, $rows),
         ]);
     }
 
@@ -108,6 +118,7 @@ class DiscoveryController extends Controller
             'target_blocker_id' => $listing->seller_id,
             'viewer_blocked_id' => $request->user()->id,
         ])[0]->is_blocked, 404, 'This listing is unavailable.');
+        abort_if((int) $listing->seller_id === (int) $request->user()->id, 403, 'You cannot save your own listing.');
         abort_unless($listing->listing_status === 'available', 409, 'Only available listings can be saved.');
         abort_unless($listing->seller?->isVerifiedForCurrentAcademicYear(), 409, 'Only listings from currently verified students can be saved.');
         SqlFile::execute('discovery/insert_favorite', [
@@ -174,37 +185,46 @@ class DiscoveryController extends Controller
         }
 
         $userId = (int) $request->user()->id;
-        abort_if(
-            SqlFile::select('discovery/find_saved_search_name', [
-                'user_id' => $userId,
-                'name' => $validated['name'],
-            ]) !== [],
-            409,
-            'You already have a saved search with that name.',
-        );
-
         $now = now();
-        $savedSearch = DB::transaction(function () use ($userId, $validated, $now): object {
-            SqlFile::execute('discovery/insert_saved_search', [
-                'user_id' => $userId,
-                'name' => $validated['name'],
-                'search_term' => ($validated['search_term'] ?? '') !== '' ? $validated['search_term'] : null,
-                'category_id' => $validated['category_id'] ?? null,
-                'subcategory_id' => $validated['subcategory_id'] ?? null,
-                'min_price' => $validated['min_price'] ?? null,
-                'max_price' => $validated['max_price'] ?? null,
-                'condition_rating' => $validated['condition_rating'] ?? null,
-                'sort' => $validated['sort'] ?? 'newest',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-            $savedSearchId = (int) SqlFile::select('discovery/last_inserted_saved_search')[0]->id;
 
-            return SqlFile::select('discovery/find_saved_search_by_id', [
-                'user_id' => $userId,
-                'saved_search_id' => $savedSearchId,
-            ])[0];
-        });
+        try {
+            $savedSearch = DB::transaction(function () use ($userId, $validated, $now): object {
+                abort_if(
+                    SqlFile::select('discovery/find_saved_search_name', [
+                        'user_id' => $userId,
+                        'name' => $validated['name'],
+                    ]) !== [],
+                    409,
+                    'You already have a saved search with that name.',
+                );
+
+                SqlFile::execute('discovery/insert_saved_search', [
+                    'user_id' => $userId,
+                    'name' => $validated['name'],
+                    'search_term' => ($validated['search_term'] ?? '') !== '' ? $validated['search_term'] : null,
+                    'category_id' => $validated['category_id'] ?? null,
+                    'subcategory_id' => $validated['subcategory_id'] ?? null,
+                    'min_price' => $validated['min_price'] ?? null,
+                    'max_price' => $validated['max_price'] ?? null,
+                    'condition_rating' => $validated['condition_rating'] ?? null,
+                    'sort' => $validated['sort'] ?? 'newest',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $savedSearchId = (int) SqlFile::select('discovery/last_inserted_saved_search')[0]->id;
+
+                return SqlFile::select('discovery/find_saved_search_by_id', [
+                    'user_id' => $userId,
+                    'saved_search_id' => $savedSearchId,
+                ])[0];
+            });
+        } catch (QueryException $exception) {
+            if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
+                return response()->json(['message' => 'You already have a saved search with that name.'], 409);
+            }
+
+            throw $exception;
+        }
 
         return response()->json(['saved_search' => $this->presentSavedSearch($savedSearch)], 201);
     }

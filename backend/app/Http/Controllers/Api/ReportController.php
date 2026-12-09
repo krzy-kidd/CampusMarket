@@ -139,7 +139,7 @@ class ReportController extends Controller
             throw $exception;
         }
 
-        AdminNotifier::send('A new marketplace report was submitted and is ready for review.');
+        AdminNotifier::send('A new marketplace report was submitted and is ready for review.', 'email_admin_marketplace_reports');
 
         return response()->json([
             'message' => 'Your report was submitted for review.',
@@ -163,7 +163,12 @@ class ReportController extends Controller
 
     public function adminEvidence(Request $request, Report $report): StreamedResponse
     {
-        abort_unless($request->user()->admin?->isActiveVerificationAdmin() === true, 403);
+        $user = $request->user();
+        $admin = $user->admin;
+        if ($admin !== null) {
+            $admin->setRelation('user', $user);
+        }
+        abort_unless($admin?->isActiveVerificationAdmin() === true, 403);
         abort_unless($report->evidence_path !== null && Storage::disk('local')->exists($report->evidence_path), 404);
 
         return Storage::disk('local')->download($report->evidence_path);

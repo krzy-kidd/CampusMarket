@@ -11,6 +11,7 @@ use App\Support\TransactionPresenter;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -33,8 +34,10 @@ class TransactionProgressController extends Controller
             'The transaction is awaiting the buyer’s response to a release request.',
         );
 
+        $campusToday = Carbon::now(config('campus.meetup_timezone'))->toDateString();
+
         $validated = $request->validate([
-            'meetup_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'meetup_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$campusToday],
             'meetup_time' => ['required', 'date_format:H:i'],
             'meetup_location_id' => ['nullable', 'integer', 'min:1'],
             'meetup_location' => ['nullable', 'string', 'min:3', 'max:255', 'required_without:meetup_location_id'],
@@ -394,5 +397,6 @@ class TransactionProgressController extends Controller
             409,
             'This listing has no remaining stock.',
         );
+        Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
     }
 }

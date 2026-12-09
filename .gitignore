@@ -12,7 +12,9 @@
 /frontend/dist/
 /frontend/test-results/
 /frontend/playwright-report/
+/test-results/
 /backend/public/build/
+/output/
 
 # Runtime data and logs
 /backend/storage/app/private/**
@@ -31,4 +33,5 @@
 /frontend/*.log
 
 # Local tooling
+/.impeccable/
 .phpunit.result.cache

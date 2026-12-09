@@ -5,12 +5,10 @@ namespace App\Console\Commands;
 use App\Models\Listing;
 use App\Models\Transaction;
 use App\Models\TransactionEvent;
-use App\Models\User;
-use App\Notifications\TransactionUpdateEmail;
 use App\Support\SqlFile;
+use App\Support\TransactionActivity;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 class ExpireSellerUnlockRequests extends Command
 {
@@ -78,11 +76,7 @@ class ExpireSellerUnlockRequests extends Command
                     if ($expired) {
                         $expiredCount++;
                         foreach ([$candidate->buyer_id, $candidate->seller_id] as $userId) {
-                            try {
-                                User::query()->find($userId)?->notify(new TransactionUpdateEmail('A seller unlock request expired and the transaction was cancelled.'));
-                            } catch (Throwable $exception) {
-                                report($exception);
-                            }
+                            TransactionActivity::emailParticipantAfterCommit($userId, 'A seller unlock request expired and the transaction was cancelled.');
                         }
                     }
                 }

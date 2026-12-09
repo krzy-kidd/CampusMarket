@@ -11,6 +11,7 @@ use App\Support\SqlFile;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AdminPlatformController extends Controller
@@ -62,6 +63,7 @@ class AdminPlatformController extends Controller
                 'created_at' => now(),
             ]);
         });
+        Cache::forget(ListingController::CAMPUS_LOCATIONS_CACHE_KEY);
 
         return response()->json(['message' => 'Campus meetup location added.'], 201);
     }
@@ -88,6 +90,7 @@ class AdminPlatformController extends Controller
                 'created_at' => now(),
             ]);
         });
+        Cache::forget(ListingController::CAMPUS_LOCATIONS_CACHE_KEY);
 
         return response()->json(['message' => 'Campus meetup location updated.']);
     }

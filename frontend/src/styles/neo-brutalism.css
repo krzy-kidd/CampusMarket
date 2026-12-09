@@ -200,7 +200,6 @@ body {
 }
 
 .ui-card,
-.hero-card,
 .status-card,
 .listing-detail,
 .seller-profile-trust,
@@ -278,10 +277,67 @@ body {
   transition: transform 140ms ease, box-shadow 140ms ease;
 }
 
-.landing-step:hover,
-.landing-category:hover {
+.landing-step:hover {
   box-shadow: 4px 4px 0 var(--neo-ink);
   transform: translate(-1px, -1px);
+}
+
+.landing-home .spotlight-card.landing-category-spotlight {
+  background-color: var(--neo-paper);
+  border: 2px solid var(--neo-ink);
+  border-radius: var(--radius-pill);
+  box-shadow: 2px 2px 0 var(--neo-ink);
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+  transition: box-shadow 140ms ease;
+}
+
+.landing-home .spotlight-card.landing-category-spotlight:hover {
+  box-shadow: 3px 3px 0 var(--neo-ink);
+}
+
+.landing-category-spotlight .landing-category {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  color: var(--neo-ink);
+  display: inline-flex;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.65rem 0.9rem;
+  text-decoration: none;
+  transition: none;
+}
+
+.landing-category-spotlight .landing-category > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.landing-category-spotlight .landing-category:hover {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.landing-category-spotlight .landing-category svg {
+  color: var(--color-crimson-700);
+  flex: 0 0 auto;
+  height: 1rem;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  transition: transform 140ms ease;
+  width: 1rem;
+}
+
+.landing-category-spotlight:hover .landing-category svg,
+.landing-category-spotlight .landing-category:focus-visible svg {
+  transform: translateX(2px);
 }
 
 .landing-step > span {
@@ -312,6 +368,11 @@ body {
   .landing-step:hover,
   .landing-category:hover {
     transform: none;
+  }
+
+  .landing-home .spotlight-card.landing-category-spotlight,
+  .landing-category-spotlight .landing-category svg {
+    transition: none;
   }
 }
 
@@ -1159,4 +1220,171 @@ body {
   .admin-site .admin-main button:not(.profile-photo-trigger):active:not(:disabled) {
     transform: none !important;
   }
+}
+
+/* Motion: one authored hero arrival, fast page continuity, and small state feedback. */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes hero-visual-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes favorite-pop {
+  0% {
+    transform: scale(1);
+  }
+
+  40% {
+    transform: scale(1.18);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell > main {
+    animation: page-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .landing-home .landing-hero-copy > * {
+    animation: hero-rise 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .landing-home .landing-hero-copy > :nth-child(1) {
+    animation-delay: 40ms;
+  }
+
+  .landing-home .landing-hero-copy > :nth-child(2) {
+    animation-delay: 120ms;
+  }
+
+  .landing-home .landing-hero-copy > :nth-child(3) {
+    animation-delay: 200ms;
+  }
+
+  .landing-home .landing-hero-copy > :nth-child(4) {
+    animation-delay: 280ms;
+  }
+
+  .landing-home .landing-campus-visual {
+    animation: hero-visual-in 700ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+  }
+
+  .notification-nav-count {
+    animation: badge-pop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .listing-favorite-button.is-favorite {
+    animation: favorite-pop 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Admin direct notices */
+.admin-site .admin-notice-compose {
+  background: var(--neo-paper);
+  border: 2px solid var(--neo-ink);
+  box-shadow: var(--shadow-md);
+  padding: 1rem;
+}
+
+.admin-site .admin-notice-recipient {
+  border: 0;
+  margin: 0 0 0.85rem;
+  padding: 0;
+}
+
+.admin-site .admin-notice-recipient legend {
+  font-weight: 800;
+  margin-bottom: 0.5rem;
+}
+
+.admin-site .admin-notice-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.admin-site .admin-notice-tabs button[aria-selected='true'] {
+  background: var(--neo-yellow);
+  box-shadow: 1px 1px 0 var(--neo-ink);
+  transform: translate(1px, 1px);
+}
+
+.admin-site .admin-notice-results {
+  display: grid;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0.6rem 0 0;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0;
+}
+
+.admin-site .admin-notice-results button {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+  text-align: left;
+  width: 100%;
+}
+
+.admin-site .admin-notice-results small,
+.admin-site .admin-notice-selected small {
+  color: var(--muted);
+  display: block;
+  font-weight: 500;
+}
+
+.admin-site .admin-notice-selected {
+  align-items: center;
+  background: #fffefa;
+  border: 2px dashed var(--neo-ink);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.admin-site .status-pill.is-student {
+  background: var(--neo-green);
+}
+
+.admin-site .status-pill.is-admin {
+  background: var(--neo-pink-light);
+}
+
+.admin-site .admin-notice-history-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.admin-site .admin-notice-history-heading h3 {
+  margin: 0;
 }

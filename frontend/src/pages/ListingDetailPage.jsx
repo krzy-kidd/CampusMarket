@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Badge, Button, FormField, Modal, SelectInput, TextArea } from '../components/ui.jsx'
 import { RatingSummary } from '../components/marketplace/ListingCard.jsx'
+import VerificationRequiredModal from '../components/VerificationRequiredModal.jsx'
+import { needsFullVerification } from '../lib/verification.js'
 import { CONDITION_LABELS, formatPrice } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
 import api, { getCachedGet } from '../lib/api.js'
@@ -22,6 +24,7 @@ export function ListingDetailPage() {
   const isCurrentListingState = listingState.listingId === listingId
   const listing = isCurrentListingState ? listingState.listing : cachedListing
   const viewerChecked = sessionStatus !== 'checking'
+  const needsVerification = needsFullVerification(viewer)
   const error = isCurrentListingState ? listingState.error : ''
   const loading = isCurrentListingState ? listingState.loading : !cachedListing
   const [selectedImage, setSelectedImage] = useState(null)
@@ -29,6 +32,7 @@ export function ListingDetailPage() {
   const [messageError, setMessageError] = useState('')
   const [sendingMessage, setSendingMessage] = useState(false)
   const [purchaseOpen, setPurchaseOpen] = useState(false)
+  const [verificationPromptOpen, setVerificationPromptOpen] = useState(false)
   const [buying, setBuying] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportReason, setReportReason] = useState('')
@@ -60,6 +64,14 @@ export function ListingDetailPage() {
 
   async function startConversation(event) {
     event.preventDefault()
+    if (!viewer) {
+      navigate('/login', { state: { returnTo: `/listings/${listingId}` } })
+      return
+    }
+    if (needsVerification) {
+      setVerificationPromptOpen(true)
+      return
+    }
     setMessageError('')
     setSendingMessage(true)
     try {
@@ -110,6 +122,11 @@ export function ListingDetailPage() {
       return
     }
 
+    if (needsVerification) {
+      setVerificationPromptOpen(true)
+      return
+    }
+
     setPurchaseOpen(true)
   }
 
@@ -145,6 +162,7 @@ export function ListingDetailPage() {
     setReportSubmitted(false)
     setReportReason('')
     setReportDescription('')
+    setReportEvidence(null)
   }
 
   function retryListing() {
@@ -212,6 +230,14 @@ export function ListingDetailPage() {
           {adminPreview && (
             <p className="account-notice" role="status">
               Admin preview: this listing is view-only. Buying, messaging, and reporting are unavailable.
+            </p>
+          )}
+          {!adminPreview && viewerChecked && needsVerification && (
+            <p className="account-notice" role="note">
+              Your account is limited to browsing until it is fully verified.
+              {' '}
+              <Link className="text-link" to="/account">Complete verification</Link>
+              {' '}to message sellers or buy items.
             </p>
           )}
           {!adminPreview && messageError && !purchaseOpen && <p className="form-error" role="alert">{messageError}</p>}
@@ -331,6 +357,11 @@ export function ListingDetailPage() {
       >
         {selectedImage && <img src={selectedImage.url} alt={listing.title} />}
       </Modal>
+      <VerificationRequiredModal
+        open={verificationPromptOpen}
+        onClose={() => setVerificationPromptOpen(false)}
+        emailVerified={Boolean(viewer?.email_verified)}
+      />
     </main>
   )
 }

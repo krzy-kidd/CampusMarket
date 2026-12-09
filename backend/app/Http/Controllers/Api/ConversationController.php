@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Message;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Support\SqlFile;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,12 +44,12 @@ class ConversationController extends Controller
             ->orderByDesc('id')
             ->cursorPaginate(30, ['*'], 'cursor', $validated['cursor'] ?? null);
         $unreadCount = Message::query()
-            ->whereHas('conversation', fn (Builder $query) => $query
-                ->where(fn (Builder $participants) => $participants
-                    ->where('buyer_id', $user->id)
-                    ->orWhere('seller_id', $user->id)))
-            ->where('sender_id', '<>', $user->id)
-            ->whereNull('read_at')
+            ->join('conversations', 'conversations.id', '=', 'messages.conversation_id')
+            ->where(fn (Builder $participants) => $participants
+                ->where('conversations.buyer_id', $user->id)
+                ->orWhere('conversations.seller_id', $user->id))
+            ->where('messages.sender_id', '<>', $user->id)
+            ->whereNull('messages.read_at')
             ->count();
         $blockRelationships = collect(SqlFile::select('users/list_block_relationships', [
             'current_user_for_other' => $user->id,
@@ -165,7 +166,8 @@ class ConversationController extends Controller
             : (int) $conversation->buyer_id;
         $blockState = $blockRelationships->first(fn (object $relationship): bool => (int) $relationship->other_user_id === $participantId);
 
-        if (! $user->admin()->exists()) {
+        $user->loadMissing('admin:id,user_id');
+        if ($user->admin === null) {
             $conversation->messages()
                 ->where('sender_id', '<>', $user->id)
                 ->whereNull('read_at')
@@ -219,7 +221,7 @@ class ConversationController extends Controller
         $user = $request->user();
         $this->ensureActiveAccount($user->account_status);
         $this->ensureParticipant($conversation, $user->id);
-        if ($conversation->transaction_id === null) {
+        if (! $this->hasActiveTransaction($conversation)) {
             $this->ensureVerifiedStudent($user);
         }
         $messageText = $this->validatedMessageText($request);
@@ -241,7 +243,7 @@ class ConversationController extends Controller
 
             $conversation = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->firstOrFail();
             $this->ensureParticipant($conversation, $user->id);
-            if ($conversation->transaction_id === null) {
+            if (! $this->hasActiveTransaction($conversation)) {
                 $this->ensureVerifiedStudent($user);
                 $this->ensureVerifiedStudent($otherParticipant);
             }
@@ -332,7 +334,8 @@ class ConversationController extends Controller
                 'cursor',
                 $validated['cursor'],
             );
-        if (! $user->admin()->exists()) {
+        $user->loadMissing('admin:id,user_id');
+        if ($user->admin === null) {
             $unreadMessages = $messages->getCollection()
                 ->where('sender_id', '<>', $user->id)
                 ->whereNull('read_at');
@@ -365,6 +368,13 @@ class ConversationController extends Controller
             403,
             'Verify your WMSU email and submit an approved COR for the current academic year before contacting other students.',
         );
+    }
+
+    private function hasActiveTransaction(Conversation $conversation): bool
+    {
+        return $conversation->transaction()
+            ->whereIn('transaction_status', Transaction::ACTIVE_STATUSES)
+            ->exists();
     }
 
     private function validatedMessageText(Request $request): string

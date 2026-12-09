@@ -46,7 +46,7 @@ export function AdminListings({ records, busy, onArchive, onRestore }) {
                   </button>
                 </div>
               )}
-              {listing.admin_moderated_at && listing.listing_status === 'archived' && !listing.admin_content_deleted_at && (
+              {(listing.admin_moderated_at || listing.admin_report_review_hidden_at) && listing.listing_status === 'archived' && !listing.admin_content_deleted_at && !listing.admin_content_deletion_started_at && (
                 <button
                   type="button"
                   disabled={busy}

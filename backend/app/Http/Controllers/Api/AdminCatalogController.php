@@ -10,6 +10,7 @@ use App\Support\AdminAuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -46,6 +47,7 @@ class AdminCatalogController extends Controller
         });
 
         AdminAuditLogger::record($request, 'academic_year_created', 'academic_year', $academicYear->id);
+        AcademicYear::forgetCurrentCache();
 
         return response()->json(['academic_year' => $academicYear], 201);
     }
@@ -76,6 +78,7 @@ class AdminCatalogController extends Controller
         });
 
         AdminAuditLogger::record($request, 'academic_year_updated', 'academic_year', $academicYear->id);
+        AcademicYear::forgetCurrentCache();
 
         return response()->json(['academic_year' => $academicYear->fresh()]);
     }
@@ -111,6 +114,7 @@ class AdminCatalogController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
         $category = Category::query()->create($validated);
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'category_created', 'category', $category->id);
 
         return response()->json(['category' => $category], 201);
@@ -123,6 +127,7 @@ class AdminCatalogController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
         ]);
         $category->update($validated);
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'category_updated', 'category', $category->id);
 
         return response()->json(['category' => $category->fresh()]);
@@ -133,6 +138,7 @@ class AdminCatalogController extends Controller
         abort_if($category->subcategories()->exists() || $category->listings()->exists(), 409, 'A category with subcategories or listings cannot be deleted.');
 
         $category->delete();
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'category_deleted', 'category', $category->id);
 
         return response()->json(['message' => 'Category deleted.']);
@@ -146,6 +152,7 @@ class AdminCatalogController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
         $subcategory = Subcategory::query()->create($validated);
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'subcategory_created', 'subcategory', $subcategory->id);
 
         return response()->json(['subcategory' => $subcategory], 201);
@@ -159,6 +166,7 @@ class AdminCatalogController extends Controller
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
         ]);
         $subcategory->update($validated);
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'subcategory_updated', 'subcategory', $subcategory->id);
 
         return response()->json(['subcategory' => $subcategory->fresh()]);
@@ -168,9 +176,16 @@ class AdminCatalogController extends Controller
     {
         abort_if($subcategory->listings()->exists(), 409, 'A subcategory with listings cannot be deleted.');
         $subcategory->delete();
+        $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'subcategory_deleted', 'subcategory', $subcategory->id);
 
         return response()->json(['message' => 'Subcategory deleted.']);
+    }
+
+    private function forgetCategoryCaches(): void
+    {
+        Cache::forget(ListingController::CATEGORIES_CACHE_KEY);
+        Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
     }
 
     private function hasOverlappingAcademicYear(string $startDate, string $endDate, ?int $exceptId = null): bool

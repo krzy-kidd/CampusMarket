@@ -18,7 +18,7 @@ class PublicUserController extends Controller
     public function show(Request $request, User $user): JsonResponse
     {
         abort_unless($user->account_status === 'active', 404);
-        $currentAcademicYearId = AcademicYear::query()->where('is_current', true)->value('id');
+        $currentAcademicYearId = AcademicYear::currentId();
         $isVerified = $user->hasVerifiedEmail()
             && $currentAcademicYearId !== null
             && Verification::query()
@@ -64,8 +64,7 @@ class PublicUserController extends Controller
                 'subcategory:id,subcategory_name',
                 'images' => fn ($query) => $query
                     ->select(['id', 'listing_id', 'image_url'])
-                    ->orderBy('position')
-                    ->limit(1),
+                    ->orderBy('position'),
             ])
             ->where('listing_status', 'available')
             ->latest('created_at')
@@ -91,7 +90,7 @@ class PublicUserController extends Controller
                 'price' => $listing->price,
                 'category' => $listing->category->category_name,
                 'subcategory' => $listing->subcategory?->subcategory_name,
-                'images' => $listing->images->map(fn ($image): string => $imageDisk->url($image->image_url))->values(),
+                'images' => $listing->images->take(1)->map(fn ($image): string => $imageDisk->url($image->image_url))->values(),
             ]);
 
         return response()->json([

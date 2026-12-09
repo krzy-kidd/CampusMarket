@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\Listing;
+use App\Models\Report;
 use App\Support\AdminAuditLogger;
 use App\Support\SqlFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AdminListingModerationController extends Controller
@@ -69,6 +71,7 @@ class AdminListingModerationController extends Controller
             ]);
             AdminAuditLogger::record($request, 'listing_archived', 'listing', $listing->id);
         });
+        Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'The listing has been archived.',
@@ -86,12 +89,21 @@ class AdminListingModerationController extends Controller
         DB::transaction(function () use ($request, $listing, $validated, $adminId): void {
             $listing = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
             abort_unless(
-                $listing->listing_status === 'archived' && $listing->admin_moderated_at !== null,
+                $listing->listing_status === 'archived' && ($listing->admin_moderated_at !== null || $listing->admin_report_review_hidden_at !== null),
                 409,
                 'Only a listing archived by moderation can be restored here.',
             );
-            abort_if($listing->admin_report_review_hidden_at !== null, 409, 'This listing is hidden while an unresolved report is being reviewed.');
-            abort_if($listing->admin_content_deleted_at !== null, 409, 'This listing photos were deleted by moderation and it cannot be restored.');
+            $hasOpenListingReports = Report::query()
+                ->where('listing_id', $listing->id)
+                ->whereNull('transaction_id')
+                ->whereIn('report_status', ['pending', 'in_review'])
+                ->exists();
+            abort_if($hasOpenListingReports, 409, 'This listing is hidden while an unresolved report is being reviewed.');
+            abort_if(
+                $listing->admin_content_deletion_started_at !== null || $listing->admin_content_deleted_at !== null,
+                409,
+                'This listing photos were deleted by moderation and it cannot be restored.',
+            );
             abort_unless($listing->quantity_available > 0, 409, 'A listing with no available quantity cannot be restored.');
             abort_unless($listing->seller->isVerifiedForCurrentAcademicYear(), 409, 'The seller must have current student verification before this listing can be restored.');
 
@@ -114,6 +126,7 @@ class AdminListingModerationController extends Controller
             ]);
             AdminAuditLogger::record($request, 'listing_restored', 'listing', $listing->id);
         });
+        Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json([
             'message' => 'The listing has been restored.',

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Models\User;
 use App\Support\AdminAuditLogger;
+use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,13 +28,18 @@ class AdminManagementController extends Controller
 
     public function storeAdmin(Request $request): JsonResponse
     {
+        $request->merge([
+            'email' => Str::lower(trim((string) $request->input('email'))),
+            'first_name' => is_string($request->input('first_name')) ? trim($request->input('first_name')) : $request->input('first_name'),
+            'last_name' => is_string($request->input('last_name')) ? trim($request->input('last_name')) : $request->input('last_name'),
+        ]);
+
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'ends_with:@'.config('campus.wmsu_email_domain'), 'unique:users,email'],
             'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
         ]);
-        $validated['email'] = Str::lower(trim($validated['email']));
 
         $admin = DB::transaction(function () use ($validated): Admin {
             $user = User::query()->create([
@@ -93,6 +99,14 @@ class AdminManagementController extends Controller
             }
 
             $admin->update($validated);
+
+            if (($validated['account_status'] ?? null) === 'deactivated') {
+                $adminUser = $admin->user;
+                if ($adminUser !== null) {
+                    UserSessions::endAll($adminUser);
+                    $adminUser->tokens()->delete();
+                }
+            }
         });
 
         AdminAuditLogger::record($request, 'admin_updated', 'admin', $admin->id);

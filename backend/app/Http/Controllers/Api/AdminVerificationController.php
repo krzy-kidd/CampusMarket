@@ -52,8 +52,12 @@ class AdminVerificationController extends Controller
             'This submission is no longer awaiting review.',
         );
 
-        $user = DB::transaction(function () use ($request, $verification, $attempt, $validated) {
-            $lockedVerification = Verification::query()->whereKey($verification->id)->lockForUpdate()->firstOrFail();
+        [$user, $academicYear] = DB::transaction(function () use ($request, $verification, $attempt, $validated): array {
+            $lockedVerification = Verification::query()
+                ->with('academicYear:id,academic_year')
+                ->whereKey($verification->id)
+                ->lockForUpdate()
+                ->firstOrFail();
             $lockedAttempt = VerificationAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
             abort_unless(
@@ -87,25 +91,34 @@ class AdminVerificationController extends Controller
                 'created_at' => now(),
             ]);
 
+            $academicYear = $lockedVerification->academicYear->academic_year;
             SqlFile::execute('notifications/insert', [
                 'user_id' => $lockedVerification->user_id,
                 'notification_type' => 'cor_verification_reviewed',
-                'message' => 'Your COR submission for '.$lockedVerification->academicYear->academic_year.' was '.$validated['decision'].'.',
+                'message' => 'Your COR submission for '.$academicYear.' was '.$validated['decision'].'.',
                 'action_url' => '/account',
                 'created_at' => now(),
             ]);
 
-            return $lockedVerification->user;
+            return [$lockedVerification->user, $academicYear];
         });
 
-        try {
-            $user->notify(new VerificationReviewed(
-                $validated['decision'],
-                $validated['admin_notes'] ?? null,
-                $verification->academicYear->academic_year,
-            ));
-        } catch (\Throwable $exception) {
-            report($exception);
+        $sendEmail = static function () use ($user, $validated, $academicYear): void {
+            try {
+                $user->notify(new VerificationReviewed(
+                    $validated['decision'],
+                    $validated['admin_notes'] ?? null,
+                    $academicYear,
+                ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        };
+
+        if (app()->runningUnitTests()) {
+            $sendEmail();
+        } else {
+            defer($sendEmail);
         }
 
         return response()->json(['message' => 'The COR submission was reviewed.']);

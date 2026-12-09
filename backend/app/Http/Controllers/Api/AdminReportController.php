@@ -15,6 +15,7 @@ use App\Support\TransactionActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -189,6 +190,7 @@ class AdminReportController extends Controller
                 if ($listing !== null && $validated['report_status'] === 'dismissed' && $listing->admin_report_review_hidden_at !== null) {
                     $otherActionableReports = Report::query()
                         ->where('listing_id', $listing->id)
+                        ->whereNull('transaction_id')
                         ->where('id', '<>', $report->id)
                         ->whereIn('report_status', ['pending', 'in_review', 'resolved'])
                         ->exists();
@@ -251,6 +253,7 @@ class AdminReportController extends Controller
             'report',
             $report->id,
         );
+        Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
 
         return response()->json(['report' => $report->fresh()]);
     }

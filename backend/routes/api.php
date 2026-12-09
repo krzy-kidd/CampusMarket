@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminCatalogController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminListingModerationController;
 use App\Http\Controllers\Api\AdminManagementController;
+use App\Http\Controllers\Api\AdminNoticeController;
 use App\Http\Controllers\Api\AdminPlatformController;
 use App\Http\Controllers\Api\AdminReportController;
 use App\Http\Controllers\Api\AdminReviewController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\PublicUserController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\TransactionCancellationController;
 use App\Http\Controllers\Api\TransactionDisputeController;
 use App\Http\Controllers\Api\TransactionProgressController;
@@ -31,7 +33,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
 Route::get('/academic-catalog', AcademicCatalogController::class)->name('academic-catalog');
-Route::get('/users/{user}', [PublicUserController::class, 'show'])->whereNumber('user');
+Route::get('/users/{user}', [PublicUserController::class, 'show'])->whereNumber('user')->middleware('throttle:120,1');
 Route::get('/categories', [ListingController::class, 'categories']);
 Route::get('/campus-locations', [ListingController::class, 'campusLocations']);
 Route::get('/listings', [ListingController::class, 'index']);
@@ -39,13 +41,22 @@ Route::get('/listings/{listing}', [ListingController::class, 'show'])->whereNumb
 
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:6,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
+        Route::patch('/profile', [AuthController::class, 'updateProfile'])->middleware('throttle:10,1');
+        Route::get('/notification-preferences', [AuthController::class, 'notificationPreferences']);
+        Route::patch('/notification-preferences', [AuthController::class, 'updateNotificationPreferences'])
+            ->middleware('throttle:10,1');
+        Route::get('/sessions', [SessionController::class, 'index']);
+        Route::get('/sessions/heartbeat', [SessionController::class, 'heartbeat']);
+        Route::patch('/sessions/settings', [SessionController::class, 'updateSettings'])->middleware('throttle:10,1');
+        Route::delete('/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:10,1');
         Route::post('/email/verification-code', [AuthController::class, 'sendVerificationCode'])
             ->middleware('throttle:3,1');
         Route::post('/email/verify-code', [AuthController::class, 'verifyEmailCode'])
@@ -77,13 +88,15 @@ Route::prefix('auth')->group(function () {
             Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:5,1');
             Route::get('/reports', [ReportController::class, 'index']);
             Route::get('/listings/{listing}', [ListingController::class, 'mineShow'])->whereNumber('listing');
-            Route::post('/listings', [ListingController::class, 'store'])->middleware('throttle:10,1');
-            Route::post('/listings/{listing}/purchase', [TransactionPurchaseController::class, 'purchaseListing'])
-                ->whereNumber('listing')
-                ->middleware('throttle:10,1');
-            Route::patch('/listings/{listing}', [ListingController::class, 'update'])->whereNumber('listing');
-            Route::delete('/listings/{listing}', [ListingController::class, 'archive'])->whereNumber('listing');
-            Route::post('/listings/{listing}/relist', [ListingController::class, 'relist'])->whereNumber('listing');
+            Route::middleware('verified.student')->group(function () {
+                Route::post('/listings', [ListingController::class, 'store'])->middleware('throttle:10,1');
+                Route::post('/listings/{listing}/purchase', [TransactionPurchaseController::class, 'purchaseListing'])
+                    ->whereNumber('listing')
+                    ->middleware('throttle:10,1');
+                Route::patch('/listings/{listing}', [ListingController::class, 'update'])->whereNumber('listing');
+                Route::delete('/listings/{listing}', [ListingController::class, 'archive'])->whereNumber('listing');
+                Route::post('/listings/{listing}/relist', [ListingController::class, 'relist'])->whereNumber('listing');
+            });
             Route::get('/conversations', [ConversationController::class, 'index']);
             Route::get('/notifications', [NotificationController::class, 'index']);
             Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])
@@ -94,11 +107,7 @@ Route::prefix('auth')->group(function () {
             Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])
                 ->whereNumber('notification')
                 ->middleware('throttle:30,1');
-            Route::post('/conversations', [ConversationController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->whereNumber('conversation');
-            Route::post('/conversations/{conversation}/transactions', [TransactionPurchaseController::class, 'createFromConversation'])
-                ->whereNumber('conversation')
-                ->middleware('throttle:10,1');
             Route::get('/conversations/{conversation}/messages', [ConversationController::class, 'olderMessages'])
                 ->whereNumber('conversation');
             Route::post('/conversations/{conversation}/block', [ConversationController::class, 'block'])
@@ -110,6 +119,12 @@ Route::prefix('auth')->group(function () {
             Route::post('/conversations/{conversation}/messages', [ConversationController::class, 'send'])
                 ->whereNumber('conversation')
                 ->middleware('throttle:30,1');
+            Route::middleware('verified.student')->group(function () {
+                Route::post('/conversations', [ConversationController::class, 'store'])->middleware('throttle:20,1');
+                Route::post('/conversations/{conversation}/transactions', [TransactionPurchaseController::class, 'createFromConversation'])
+                    ->whereNumber('conversation')
+                    ->middleware('throttle:10,1');
+            });
             Route::get('/transactions', [TransactionReadController::class, 'index']);
             Route::get('/transactions/{transaction}', [TransactionReadController::class, 'show'])->whereNumber('transaction');
             Route::post('/transactions/{transaction}/hide-from-history', [TransactionReadController::class, 'hideFromHistory'])
@@ -179,6 +194,10 @@ Route::prefix('auth')->group(function () {
                     ->whereNumber('report');
                 Route::patch('/listings/{listing}/restore', [AdminListingModerationController::class, 'restoreListing'])
                     ->whereNumber('listing');
+
+                Route::get('/notice-recipients', [AdminNoticeController::class, 'recipients']);
+                Route::get('/notices', [AdminNoticeController::class, 'index']);
+                Route::post('/notices', [AdminNoticeController::class, 'store'])->middleware('throttle:10,1');
 
                 Route::middleware('super.admin')->group(function () {
                     Route::get('/campus-locations', [AdminPlatformController::class, 'campusLocations']);

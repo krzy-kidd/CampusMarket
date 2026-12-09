@@ -10,8 +10,10 @@ function localToday() {
 }
 
 export function MeetupForm({ meetup, setMeetup, campusLocations, performAction, busy, ownMeetupConfirmed, rescheduling = false }) {
-  const [dateConfirmed, setDateConfirmed] = useState(false)
-  const [timeConfirmed, setTimeConfirmed] = useState(false)
+  const [confirmedDate, setConfirmedDate] = useState(null)
+  const [confirmedTime, setConfirmedTime] = useState(null)
+  const dateConfirmed = Boolean(meetup.meetup_date) && confirmedDate === meetup.meetup_date
+  const timeConfirmed = Boolean(meetup.meetup_time) && confirmedTime === meetup.meetup_time
   const usingCampusLocation = meetup.meetup_location_id !== '' && meetup.meetup_location_id !== 'other'
 
   return (
@@ -37,11 +39,11 @@ export function MeetupForm({ meetup, setMeetup, campusLocations, performAction, 
             value={meetup.meetup_date}
             onChange={(event) => {
               setMeetup({ ...meetup, meetup_date: event.target.value })
-              setDateConfirmed(false)
+              setConfirmedDate(null)
             }}
             required
           />
-          <Button type="button" variant="secondary" disabled={busy || !meetup.meetup_date} onClick={() => setDateConfirmed(true)}>
+          <Button type="button" variant="secondary" disabled={busy || !meetup.meetup_date} onClick={() => setConfirmedDate(meetup.meetup_date)}>
             {dateConfirmed ? 'Date confirmed' : 'Confirm date'}
           </Button>
         </div>
@@ -54,11 +56,11 @@ export function MeetupForm({ meetup, setMeetup, campusLocations, performAction, 
             value={meetup.meetup_time}
             onChange={(event) => {
               setMeetup({ ...meetup, meetup_time: event.target.value })
-              setTimeConfirmed(false)
+              setConfirmedTime(null)
             }}
             required
           />
-          <Button type="button" variant="secondary" disabled={busy || !meetup.meetup_time} onClick={() => setTimeConfirmed(true)}>
+          <Button type="button" variant="secondary" disabled={busy || !meetup.meetup_time} onClick={() => setConfirmedTime(meetup.meetup_time)}>
             {timeConfirmed ? 'Time confirmed' : 'Confirm time'}
           </Button>
         </div>
@@ -69,11 +71,15 @@ export function MeetupForm({ meetup, setMeetup, campusLocations, performAction, 
           id="meetup-location"
           name="meetup_location_id"
           value={meetup.meetup_location_id}
-          onChange={(event) => setMeetup({
-            ...meetup,
-            meetup_location_id: event.target.value,
-            meetup_location: '',
-          })}
+          onChange={(event) => {
+            const nextLocationId = event.target.value
+            const choosingCampus = nextLocationId !== '' && nextLocationId !== 'other'
+            setMeetup({
+              ...meetup,
+              meetup_location_id: nextLocationId,
+              meetup_location: choosingCampus ? '' : meetup.meetup_location,
+            })
+          }}
           required={!usingCampusLocation && !meetup.meetup_location}
         >
           <option value="">Choose a public campus spot or enter another spot</option>

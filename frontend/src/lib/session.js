@@ -54,8 +54,9 @@ export function getCurrentUser({ refresh = false } = {}) {
       currentUserRequestPending = false
       if (error.response?.status === 401) {
         clearGetCache()
+        currentUserRequest = null
+        currentUserCachedAt = 0
         currentUserValue = null
-        currentUserCachedAt = Date.now()
       } else {
         currentUserRequest = null
         currentUserCachedAt = 0

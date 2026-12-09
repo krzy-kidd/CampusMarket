@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useRef } from 'react';
 
 import './ShinyText.css';
@@ -67,11 +65,9 @@ const ShinyText = ({
 }) => {
   const rootRef = useRef(null);
   const glowRef = useRef(null);
-  const settingsRef = useRef(null);
   const syncRef = useRef(null);
   const content = children ?? text;
-
-  settingsRef.current = {
+  const settings = {
     color,
     shineColor,
     speed: Math.max(0.1, speed),
@@ -89,8 +85,10 @@ const ShinyText = ({
     pauseOnHover,
     disabled
   };
+  const settingsRef = useRef(settings);
 
   useEffect(() => {
+    settingsRef.current = settings;
     syncRef.current?.();
   });
 

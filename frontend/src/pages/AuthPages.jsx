@@ -110,12 +110,14 @@ export function AuthPage({ mode }) {
     student_level: '',
     course: '',
     year_level: '',
+    section: '',
     email: '',
     password: '',
     password_confirmation: '',
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [remember, setRemember] = useState(false)
 
   useEffect(() => {
     if (!isRegister) return undefined
@@ -207,7 +209,7 @@ export function AuthPage({ mode }) {
       await ensureCsrfCookie()
       const { data } = await api.post(
         `/api/auth/${isRegister ? 'register' : 'login'}`,
-        form,
+        isRegister ? form : { email: form.email, password: form.password, remember },
       )
       finishLogin(data.user, data.message, isRegister)
     } catch (requestError) {
@@ -288,15 +290,18 @@ export function AuthPage({ mode }) {
                   </SelectInput>
                 </FormField>
               )}
+              <FormField label="Section (optional)" hint="For example BSIT-1A.">
+                <TextInput name="section" value={form.section} onChange={update} maxLength="50" />
+              </FormField>
             </>
           )}
           <FormField
             label="WMSU email address"
             hint={isRegister
-              ? 'Use your WMSU student email. You’ll verify this email after creating your account.'
-              : 'Enter the WMSU student email you registered with.'}
+              ? 'Use your own WMSU student email. You’ll need access to its inbox to verify your account.'
+              : 'Enter the WMSU student email address you used to register.'}
           >
-            <TextInput name="email" type="email" autoComplete="email" placeholder="student@wmsu.edu.ph" value={form.email} onChange={update} required />
+            <TextInput name="email" type="email" autoComplete="email" placeholder="yourwmsuacc@wmsu.edu.ph" value={form.email} onChange={update} required />
           </FormField>
           <PasswordInput
             id="account-password"
@@ -309,8 +314,9 @@ export function AuthPage({ mode }) {
             onToggle={() => setVisiblePasswords((visible) => !visible)}
             required
             minLength={isRegister ? 8 : undefined}
-            pattern={isRegister ? '(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}' : undefined}
-            title={isRegister ? 'Use at least 8 characters containing only letters and numbers.' : undefined}
+            maxLength={isRegister ? 255 : undefined}
+            pattern={isRegister ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,}' : undefined}
+            title={isRegister ? 'Use at least 8 characters with at least one letter and one number.' : undefined}
           />
           {isRegister && (
             <PasswordInput
@@ -327,6 +333,14 @@ export function AuthPage({ mode }) {
           )}
           {!isRegister && (
             <div className="auth-form-meta">
+              <label className="auth-remember">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                Remember me
+              </label>
               <Link className="text-link" to="/forgot-password">Forgot password?</Link>
             </div>
           )}
@@ -383,9 +397,9 @@ export function ForgotPasswordPage() {
         <form className="account-form auth-form" onSubmit={submit}>
           <FormField
             label="WMSU email address"
-            hint="Use your WMSU student account, for example ty202602829@wmsu.edu.ph."
+            hint="Enter the WMSU email address linked to your account."
           >
-            <TextInput type="email" autoComplete="email" placeholder="ty202602829@wmsu.edu.ph" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            <TextInput type="email" autoComplete="email" placeholder="yourwmsuacc@wmsu.edu.ph" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </FormField>
           {error && <p className="form-error" role="alert">{error}</p>}
           {message && <p className="form-message" role="status">{message}</p>}
@@ -452,9 +466,9 @@ export function ResetPasswordPage() {
         <form className="account-form auth-form" onSubmit={submit}>
           <FormField
             label="WMSU email address"
-            hint="Use your WMSU student account, for example ty202602829@wmsu.edu.ph."
+            hint="Enter the WMSU email address linked to your account."
           >
-            <TextInput name="email" type="email" autoComplete="email" placeholder="ty202602829@wmsu.edu.ph" value={form.email} onChange={update} required />
+            <TextInput name="email" type="email" autoComplete="email" placeholder="yourwmsuacc@wmsu.edu.ph" value={form.email} onChange={update} required />
           </FormField>
           <PasswordInput
             id="reset-password"
@@ -466,8 +480,9 @@ export function ResetPasswordPage() {
             visible={visiblePasswords}
             onToggle={() => setVisiblePasswords((visible) => !visible)}
             minLength="8"
-            pattern="(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}"
-            title="Use at least 8 characters containing only letters and numbers."
+            maxLength="255"
+            pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
+            title="Use at least 8 characters with at least one letter and one number."
             required
           />
           <PasswordInput

@@ -2,7 +2,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Button } from './ui.jsx'
 import useSession from './useSession.js'
 
-function accessForUser(user, { adminOnly, adminRole, studentOnly, allowAdminPreview }) {
+function accessForUser(user, { adminOnly, studentOnly, allowAdminPreview }) {
   if (!user || typeof user.account_status !== 'string' || !user.account_status) {
     return {
       status: 'unavailable',
@@ -12,7 +12,6 @@ function accessForUser(user, { adminOnly, adminRole, studentOnly, allowAdminPrev
 
   if (user.account_status !== 'active') return { status: 'inactive', user }
   if (adminOnly && !user.admin_role) return { status: 'forbidden' }
-  if (adminRole && user.admin_role !== adminRole) return { status: 'wrong_admin_role', user }
   if (studentOnly && user.admin_role && !allowAdminPreview) return { status: 'admin_disallowed', user }
 
   return { status: 'allowed', user }
@@ -20,7 +19,6 @@ function accessForUser(user, { adminOnly, adminRole, studentOnly, allowAdminPrev
 
 export default function RequireAccount({
   adminOnly = false,
-  adminRole = null,
   studentOnly = false,
   allowGuest = false,
   allowAdminPreview = false,
@@ -29,7 +27,7 @@ export default function RequireAccount({
   const location = useLocation()
   const session = useSession()
   const access = session.status === 'signed-in'
-    ? accessForUser(session.user, { adminOnly, adminRole, studentOnly, allowAdminPreview })
+    ? accessForUser(session.user, { adminOnly, studentOnly, allowAdminPreview })
     : { status: session.status, user: session.user, message: session.error }
 
   if (access.status === 'checking' && allowGuest) {
@@ -78,7 +76,7 @@ export default function RequireAccount({
   }
 
   if (access.status === 'forbidden') return <Navigate to="/account" replace />
-  if (access.status === 'wrong_admin_role' || access.status === 'admin_disallowed') {
+  if (access.status === 'admin_disallowed') {
     return <Navigate to="/admin" replace />
   }
 

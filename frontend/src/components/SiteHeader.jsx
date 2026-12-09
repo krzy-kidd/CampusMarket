@@ -54,18 +54,20 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
   const isLanding = variant === 'landing' && session.status === 'guest'
   const landingSessionChecking = variant === 'landing' && session.status === 'checking'
   const [menuOpen, setMenuOpen] = useState(false)
-  const authAction = pathname === '/login'
-    ? { to: '/register', label: 'Create account' }
-    : pathname === '/register'
-      ? { to: '/login', label: 'Sign in' }
-      : { to: '/login', label: 'Back to sign in' }
+  const authAction = session.status === 'signed-in'
+    ? { to: '/account', label: 'Account' }
+    : pathname === '/login'
+      ? { to: '/register', label: 'Create account' }
+      : pathname === '/register'
+        ? { to: '/login', label: 'Sign in' }
+        : { to: '/login', label: 'Back to sign in' }
   const isMarketplace = pathname === '/marketplace'
     || pathname === '/listings/new'
     || (/^\/listings\/[^/]+$/.test(pathname) && !/^\/listings\/[^/]+\/edit$/.test(pathname))
   const isCurrent = (to) => pathname === to
     || (to === '/marketplace' && isMarketplace)
     || (to === '/my-listings' && /^\/listings\/[^/]+\/edit$/.test(pathname))
-    || (!['/admin', '/verification-admin', '/marketplace'].includes(to) && pathname.startsWith(`${to}/`))
+    || (!['/admin', '/marketplace'].includes(to) && pathname.startsWith(`${to}/`))
   const isAdminPreview = Boolean(
     session.status === 'signed-in'
     && session.user.admin_role
@@ -113,12 +115,13 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
     const intervalId = window.setInterval(() => {
       if (!document.hidden) loadNavigationSummary(true)
     }, 60000)
+    const handleForceRefresh = () => scheduleNavigationSummary(true)
     window.addEventListener('focus', refreshWhenVisible)
     document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('recreo:notifications-updated', updateUnreadCount)
-    window.addEventListener('recreo:messages-updated', scheduleNavigationSummary)
-    window.addEventListener('recreo:transactions-updated', scheduleNavigationSummary)
-    window.addEventListener('recreo:listings-updated', scheduleNavigationSummary)
+    window.addEventListener('recreo:messages-updated', handleForceRefresh)
+    window.addEventListener('recreo:transactions-updated', handleForceRefresh)
+    window.addEventListener('recreo:listings-updated', handleForceRefresh)
 
     return () => {
       active = false
@@ -127,9 +130,9 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
       window.removeEventListener('focus', refreshWhenVisible)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('recreo:notifications-updated', updateUnreadCount)
-      window.removeEventListener('recreo:messages-updated', scheduleNavigationSummary)
-      window.removeEventListener('recreo:transactions-updated', scheduleNavigationSummary)
-      window.removeEventListener('recreo:listings-updated', scheduleNavigationSummary)
+      window.removeEventListener('recreo:messages-updated', handleForceRefresh)
+      window.removeEventListener('recreo:transactions-updated', handleForceRefresh)
+      window.removeEventListener('recreo:listings-updated', handleForceRefresh)
     }
   }, [isAuth, session.status, session.user?.id, session.user?.admin_role])
 
@@ -181,7 +184,7 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
                 { label: 'Admin dashboard', to: adminHome },
                 ...(isAdminPreview
                   ? [
-                      { label: 'Student home', to: '/' },
+                      { label: 'Student home', to: '/?preview=student' },
                       { label: 'Dashboard', to: '/dashboard' },
                       { label: 'Marketplace', to: '/marketplace' },
                       { label: 'Sell preview', to: '/listings/new' },
@@ -192,7 +195,7 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
                       { label: 'My reports', to: '/reports' },
                     ]
                   : [
-                      { label: 'Preview student site', to: '/' },
+                      { label: 'Preview student site', to: '/?preview=student' },
                       { label: 'Account', to: '/account' },
                     ]),
               ]
@@ -223,22 +226,22 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
               >
                 {label}
                 {to === '/my-listings' && availableListingCount > 0 && (
-                  <span className="notification-nav-count" aria-label={`${availableListingCount} available listings`}>
+                  <span key={availableListingCount} className="notification-nav-count" aria-label={`${availableListingCount} available listings`}>
                     {availableListingCount > 99 ? '99+' : availableListingCount}
                   </span>
                 )}
                 {to === '/messages' && unreadMessages > 0 && (
-                  <span className="notification-nav-count" aria-label={`${unreadMessages} unread messages`}>
+                  <span key={unreadMessages} className="notification-nav-count" aria-label={`${unreadMessages} unread messages`}>
                     {unreadMessages > 99 ? '99+' : unreadMessages}
                   </span>
                 )}
                 {to === '/transactions' && activeTransactionCount > 0 && (
-                  <span className="notification-nav-count" aria-label={`${activeTransactionCount} active transactions`}>
+                  <span key={activeTransactionCount} className="notification-nav-count" aria-label={`${activeTransactionCount} active transactions`}>
                     {activeTransactionCount > 99 ? '99+' : activeTransactionCount}
                   </span>
                 )}
                 {to === '/notifications' && unreadNotifications > 0 && (
-                  <span className="notification-nav-count" aria-label={`${unreadNotifications} unread`}>
+                  <span key={unreadNotifications} className="notification-nav-count" aria-label={`${unreadNotifications} unread`}>
                     {unreadNotifications > 99 ? '99+' : unreadNotifications}
                   </span>
                 )}

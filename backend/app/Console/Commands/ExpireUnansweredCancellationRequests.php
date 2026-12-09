@@ -5,12 +5,10 @@ namespace App\Console\Commands;
 use App\Models\PlatformSetting;
 use App\Models\Transaction;
 use App\Models\TransactionEvent;
-use App\Models\User;
-use App\Notifications\TransactionUpdateEmail;
 use App\Support\SqlFile;
+use App\Support\TransactionActivity;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 class ExpireUnansweredCancellationRequests extends Command
 {
@@ -73,11 +71,7 @@ class ExpireUnansweredCancellationRequests extends Command
                     if ($expired) {
                         $expiredCount++;
                         foreach ([$candidate->buyer_id, $candidate->seller_id] as $userId) {
-                            try {
-                                User::query()->find($userId)?->notify(new TransactionUpdateEmail('A cancellation request expired and the transaction was cancelled.'));
-                            } catch (Throwable $exception) {
-                                report($exception);
-                            }
+                            TransactionActivity::emailParticipantAfterCommit($userId, 'A cancellation request expired and the transaction was cancelled.');
                         }
                     }
                 }

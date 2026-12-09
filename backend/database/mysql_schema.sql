@@ -23,8 +23,11 @@ CREATE TABLE IF NOT EXISTS users (
     section VARCHAR(50) NULL,
     account_status ENUM('active', 'restricted', 'suspended', 'deactivated') NOT NULL DEFAULT 'active',
     remember_token VARCHAR(100) NULL,
+    notification_preferences JSON NULL,
+    single_device_session TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NULL,
-    updated_at TIMESTAMP NULL
+    updated_at TIMESTAMP NULL,
+    INDEX users_created_at_index (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS password_reset_tokens (
@@ -151,6 +154,7 @@ CREATE TABLE IF NOT EXISTS verifications (
     updated_at TIMESTAMP NULL,
     UNIQUE KEY verifications_user_id_academic_year_id_unique (user_id, academic_year_id),
     INDEX verifications_submission_status_submitted_at_index (submission_status, submitted_at),
+    INDEX verifications_year_status_user_index (academic_year_id, submission_status, user_id),
     CONSTRAINT verifications_user_id_foreign FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT verifications_academic_year_id_foreign FOREIGN KEY (academic_year_id) REFERENCES academic_years (id) ON DELETE RESTRICT,
     CONSTRAINT verifications_reviewed_by_foreign FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE RESTRICT
@@ -238,6 +242,7 @@ CREATE TABLE IF NOT EXISTS listings (
     INDEX listings_category_id_listing_status_index (category_id, listing_status),
     INDEX listings_subcategory_id_listing_status_index (subcategory_id, listing_status),
     INDEX listings_seller_id_listing_status_index (seller_id, listing_status),
+    INDEX listings_created_at_index (created_at),
     CONSTRAINT listings_quantity_status_check CHECK (quantity_available > 0 OR listing_status IN ('sold', 'archived')),
     CONSTRAINT listings_seller_id_foreign FOREIGN KEY (seller_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT listings_category_id_foreign FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT,
@@ -351,8 +356,11 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_at TIMESTAMP NULL,
     updated_at TIMESTAMP NULL,
     INDEX transactions_listing_id_transaction_status_index (listing_id, transaction_status),
+    INDEX transactions_listing_status_completed_at_index (listing_id, transaction_status, completed_at),
     INDEX transactions_buyer_id_transaction_status_created_at_index (buyer_id, transaction_status, created_at),
     INDEX transactions_seller_id_transaction_status_created_at_index (seller_id, transaction_status, created_at),
+    INDEX transactions_buyer_updated_id_index (buyer_id, updated_at, id),
+    INDEX transactions_seller_updated_id_index (seller_id, updated_at, id),
     INDEX transactions_unlock_deadline_idx (transaction_status, buyer_unlock_response_deadline),
     CONSTRAINT transactions_listing_id_foreign FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE RESTRICT,
     CONSTRAINT transactions_active_listing_id_foreign FOREIGN KEY (active_listing_id) REFERENCES listings (id) ON DELETE RESTRICT,
@@ -444,6 +452,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY reviews_transaction_id_reviewer_id_unique (transaction_id, reviewer_id),
     INDEX reviews_reviewed_user_id_created_at_index (reviewed_user_id, created_at),
+    INDEX reviews_reviewed_user_moderation_rating_index (reviewed_user_id, moderation_status, rating, created_at),
     CONSTRAINT reviews_transaction_id_foreign FOREIGN KEY (transaction_id) REFERENCES transactions (id) ON DELETE RESTRICT,
     CONSTRAINT reviews_reviewer_id_foreign FOREIGN KEY (reviewer_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT reviews_reviewed_user_id_foreign FOREIGN KEY (reviewed_user_id) REFERENCES users (id) ON DELETE RESTRICT,
@@ -478,6 +487,7 @@ CREATE TABLE IF NOT EXISTS reports (
     updated_at TIMESTAMP NULL,
     INDEX reports_report_status_created_at_index (report_status, created_at),
     INDEX reports_reported_user_id_report_status_index (reported_user_id, report_status),
+    INDEX reports_transaction_status_created_index (transaction_id, report_status, created_at),
     CONSTRAINT reports_reporter_id_foreign FOREIGN KEY (reporter_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT reports_reported_user_id_foreign FOREIGN KEY (reported_user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT reports_listing_id_foreign FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE RESTRICT,
@@ -494,7 +504,21 @@ CREATE TABLE IF NOT EXISTS notifications (
     read_at TIMESTAMP NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX notifications_user_id_is_read_created_at_index (user_id, is_read, created_at),
+    INDEX notifications_user_id_created_at_id_index (user_id, created_at, id),
     CONSTRAINT notifications_user_id_foreign FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_notices (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    sender_id BIGINT UNSIGNED NOT NULL,
+    recipient_id BIGINT UNSIGNED NOT NULL,
+    subject VARCHAR(150) NOT NULL,
+    body TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX admin_notices_recipient_id_created_at_index (recipient_id, created_at),
+    INDEX admin_notices_sender_id_created_at_index (sender_id, created_at),
+    CONSTRAINT admin_notices_sender_id_foreign FOREIGN KEY (sender_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT admin_notices_recipient_id_foreign FOREIGN KEY (recipient_id) REFERENCES users (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_logs (

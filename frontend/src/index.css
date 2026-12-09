@@ -102,3 +102,34 @@ a {
   flex-direction: column;
   min-height: 100vh;
 }
+
+::selection {
+  background: var(--color-crimson-100);
+  color: var(--color-ink);
+}
+
+html {
+  scrollbar-color: var(--color-crimson-600) transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-crimson-600);
+  border: 2px solid var(--color-background);
+  border-radius: 999px;
+}
+
+input,
+select,
+textarea {
+  caret-color: var(--color-crimson-600);
+}

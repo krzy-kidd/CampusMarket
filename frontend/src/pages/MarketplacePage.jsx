@@ -3,6 +3,7 @@ import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui.jsx'
 import ListingCard from '../components/marketplace/ListingCard.jsx'
 import MarketplaceFilters from '../components/marketplace/MarketplaceFilters.jsx'
+import SpotlightCard from '../components/reactbits/SpotlightCard/SpotlightCard.jsx'
 import { formatPrice, getMarketplaceFilters } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
 import api, { getCachedGet } from '../lib/api.js'
@@ -16,15 +17,17 @@ export function MarketplacePage() {
   const cachedListingResponse = getCachedGet('/api/listings', {
     params: Object.fromEntries(new URLSearchParams(queryString).entries()),
   })
+  const cachedCategories = getCachedGet('/api/categories')?.data
+  const cachedCampusLocations = getCachedGet('/api/campus-locations')?.data
   const cachedFavorites = getCachedGet('/api/auth/favorites')?.data
   const cachedSavedSearches = getCachedGet('/api/auth/saved-searches')?.data?.saved_searches
   const cachedRecommendations = getCachedGet('/api/auth/recommendations')?.data
   const [listings, setListings] = useState(() => cachedListingResponse?.data?.listings || [])
   const [currentTime, setCurrentTime] = useState(() => Date.now())
-  const [categories, setCategories] = useState([])
-  const [subcategories, setSubcategories] = useState([])
-  const [popularCategories, setPopularCategories] = useState([])
-  const [campusLocations, setCampusLocations] = useState([])
+  const [categories, setCategories] = useState(() => cachedCategories?.categories || [])
+  const [subcategories, setSubcategories] = useState(() => cachedCategories?.subcategories || [])
+  const [popularCategories, setPopularCategories] = useState(() => cachedCategories?.popular_categories || [])
+  const [campusLocations, setCampusLocations] = useState(() => cachedCampusLocations?.campus_locations || [])
   const [recommendations, setRecommendations] = useState(() => cachedRecommendations || null)
   const [recommendationsUserId, setRecommendationsUserId] = useState(() => cachedRecommendations ? userId : null)
   const [favoriteIds, setFavoriteIds] = useState(() => new Set((cachedFavorites?.favorite_listing_ids || []).map(Number)))
@@ -376,14 +379,25 @@ export function MarketplacePage() {
           </div>
           <div className="marketplace-discovery-chips">
             {popularCategories.map((category) => (
-              <button
+              <SpotlightCard
                 key={category.id}
-                type="button"
-                aria-pressed={filters.category_id === String(category.id)}
-                onClick={() => applyFilters({ ...filters, category_id: String(category.id), subcategory_id: '' })}
+                className={`marketplace-discovery-spotlight${filters.category_id === String(category.id) ? ' is-active' : ''}`}
+                theme="light"
+                spotlightColor="rgba(255, 218, 88, 0.48)"
+                intensity={0.3}
+                spotlightSize={150}
+                borderGlow={0.22}
               >
-                {category.category_name} <span>{category.listing_count}</span>
-              </button>
+                <button
+                  className="marketplace-discovery-chip"
+                  type="button"
+                  aria-pressed={filters.category_id === String(category.id)}
+                  onClick={() => applyFilters({ ...filters, category_id: String(category.id), subcategory_id: '' })}
+                >
+                  <span>{category.category_name}</span>
+                  <span className="marketplace-discovery-count">{category.listing_count}</span>
+                </button>
+              </SpotlightCard>
             ))}
           </div>
         </section>

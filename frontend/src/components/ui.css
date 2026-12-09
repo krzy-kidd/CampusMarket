@@ -166,14 +166,6 @@
   color: #4a4264;
 }
 
-.ui-page-container {
-  flex: 1;
-  margin-inline: auto;
-  max-width: var(--content-width);
-  padding: var(--space-8) var(--space-5) var(--space-12);
-  width: 100%;
-}
-
 .ui-modal-backdrop {
   align-items: center;
   background: rgb(41 39 42 / 48%);
@@ -227,10 +219,6 @@
 }
 
 @media (max-width: 520px) {
-  .ui-page-container {
-    padding: var(--space-6) var(--space-4) var(--space-10);
-  }
-
   .ui-modal-backdrop {
     padding: var(--space-3);
   }
@@ -239,5 +227,28 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-button {
     transition: none;
+  }
+}
+
+@keyframes ui-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-modal-backdrop {
+    animation: ui-backdrop-in 150ms ease-out both;
+  }
+
+  .ui-modal {
+    animation: ui-modal-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 }

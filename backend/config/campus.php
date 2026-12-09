@@ -7,4 +7,5 @@ return [
     'meetup_timezone' => 'Asia/Manila',
     'cor_max_file_size_kilobytes' => (int) env('COR_MAX_FILE_SIZE_KILOBYTES', 10240),
     'listing_image_disk' => env('LISTING_IMAGE_DISK', 'public'),
+    'single_device_activity_minutes' => (int) env('SINGLE_DEVICE_ACTIVITY_MINUTES', 2),
 ];

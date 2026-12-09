@@ -15,6 +15,7 @@ export default function SellerProfilePage() {
   const [reportEvidence, setReportEvidence] = useState(null)
   const [reportMessage, setReportMessage] = useState('')
   const [reportError, setReportError] = useState('')
+  const [submittingReport, setSubmittingReport] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -30,7 +31,10 @@ export default function SellerProfilePage() {
 
   async function submitReport(event) {
     event.preventDefault()
+    if (submittingReport) return
     setReportError('')
+    setReportMessage('')
+    setSubmittingReport(true)
     try {
       const payload = new FormData()
       payload.append('reported_user_id', Number(sellerId))
@@ -41,6 +45,8 @@ export default function SellerProfilePage() {
       setReportMessage('Your report was submitted for admin review.')
     } catch (requestError) {
       setReportError(requestError.response?.data?.message || 'The report could not be submitted.')
+    } finally {
+      setSubmittingReport(false)
     }
   }
 
@@ -57,7 +63,10 @@ export default function SellerProfilePage() {
               : <span aria-hidden="true">{seller.name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join('')}</span>}
           </div>
           <div>
-            <h1>{seller.name} {seller.is_verified && <Badge variant="success">Verified WMSU student</Badge>}</h1>
+            <h1>
+              <span className="seller-profile-name">{seller.name}</span>
+              {seller.is_verified && <Badge className="seller-profile-badge" variant="success">Verified WMSU student</Badge>}
+            </h1>
             <p>{[seller.college, seller.course, seller.year_level].filter(Boolean).join(' · ') || 'WMSU student'}</p>
           </div>
         </div>
@@ -83,7 +92,9 @@ export default function SellerProfilePage() {
             <TextArea value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} minLength={3} maxLength={5000} placeholder="Describe what happened" required />
             <label>Evidence file (optional)<input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={(event) => setReportEvidence(event.target.files?.[0] || null)} /></label>
             {reportError && <p role="alert">{reportError}</p>}
-            <Button type="submit" disabled={!reportReason || !reportDescription.trim()}>Submit report</Button>
+            <Button type="submit" disabled={submittingReport || !reportReason || !reportDescription.trim()}>
+              {submittingReport ? 'Submitting report…' : 'Submit report'}
+            </Button>
           </form>
         )}
         {reportMessage && <p role="status">{reportMessage}</p>}

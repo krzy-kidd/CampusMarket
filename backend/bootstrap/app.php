@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveVerificationAdmin;
+use App\Http\Middleware\EnsureFullyVerifiedStudent;
 use App\Http\Middleware\EnsureStudentAccount;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SecurityHeaders;
@@ -22,12 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         $middleware->append(SecurityHeaders::class);
         $middleware->redirectGuestsTo(
-            fn (Request $request): ?string => $request->is('api/*') ? null : route('login'),
+            fn (Request $request): ?string => $request->is('api/*')
+                ? null
+                : rtrim((string) config('campus.frontend_url'), '/').'/login',
         );
         $middleware->alias([
             'verification.admin' => EnsureActiveVerificationAdmin::class,
             'student.account' => EnsureStudentAccount::class,
             'super.admin' => EnsureSuperAdmin::class,
+            'verified.student' => EnsureFullyVerifiedStudent::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

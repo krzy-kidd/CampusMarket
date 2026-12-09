@@ -14,10 +14,11 @@ import useVisiblePolling from '../lib/useVisiblePolling.js'
 
 function meetupDraft(transaction, campusLocations) {
   const selectedLocation = campusLocations.find((location) => String(location.id) === String(transaction.meetup_location_id))
+  const hasCustomLocation = !selectedLocation && Boolean(transaction.meetup_location?.trim())
   return {
     meetup_date: transaction.meetup_date || '',
     meetup_time: transaction.meetup_time || '',
-    meetup_location_id: selectedLocation ? String(selectedLocation.id) : '',
+    meetup_location_id: selectedLocation ? String(selectedLocation.id) : (hasCustomLocation ? 'other' : ''),
     meetup_location: selectedLocation ? '' : transaction.meetup_location || '',
   }
 }
@@ -80,6 +81,7 @@ export function TransactionDetailPage() {
   }, [navigate, reloadKey, transactionId])
 
   useVisiblePolling(async (signal) => {
+    if (busy) return
     const { data } = await api.get(`/api/auth/transactions/${transactionId}`, { cache: false, signal })
     const statusChanged = data.transaction.transaction_status !== transaction?.transaction_status
     setMeetup((current) => {
@@ -98,7 +100,7 @@ export function TransactionDetailPage() {
     if (statusChanged) {
       window.dispatchEvent(new CustomEvent('recreo:transactions-updated'))
     }
-  }, 12000, `${transactionId}-${busy}`)
+  }, 12000, transactionId)
 
   useEffect(() => {
     const meetupTimestamp = Date.parse(transaction?.meetup_at || '')
