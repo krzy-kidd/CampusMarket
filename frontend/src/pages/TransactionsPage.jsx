@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Badge, Button } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
 import { formatPrice } from '../lib/formatters.js'
@@ -144,7 +145,7 @@ export function TransactionsPage() {
         </>
       ) : (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>No transactions yet</h2>
           <p>{adminPreview ? 'There are no transactions for this admin account.' : 'Choose Buy now on a listing to start a request, then confirm the meetup details together.'}</p>
           <Link className="primary-link" to="/marketplace">Browse listings</Link>

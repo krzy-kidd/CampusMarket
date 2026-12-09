@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Badge, Button, Modal } from '../components/ui.jsx'
 import { formatPrice } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
@@ -194,7 +195,7 @@ export function MyListingsPage() {
         </section>
       ) : (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>You have no listings</h2>
           <p>{adminPreview ? 'This admin account has no listings.' : 'Create a listing to offer an item to WMSU students. You can manage or archive it here.'}</p>
           <Link className="primary-link" to="/listings/new">

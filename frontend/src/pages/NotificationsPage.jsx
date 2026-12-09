@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Button } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
 import { getErrorMessage } from '../lib/http.js'
@@ -281,7 +282,7 @@ export default function NotificationsPage() {
         </>
       ) : (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>No notifications yet</h2>
           <p>{adminPreview ? 'There are no notifications for this admin account.' : 'Updates about messages, transactions, reviews, and verification decisions will appear here.'}</p>
         </section>

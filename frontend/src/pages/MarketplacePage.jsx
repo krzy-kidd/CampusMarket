@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Button } from '../components/ui.jsx'
 import ListingCard from '../components/marketplace/ListingCard.jsx'
 import MarketplaceFilters from '../components/marketplace/MarketplaceFilters.jsx'
@@ -534,7 +535,7 @@ export function MarketplacePage() {
         </>
       ) : pagination.total > 0 ? (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>This marketplace page is unavailable</h2>
           <p>There are listings on other pages. Return to the last available page to continue browsing.</p>
           <Button variant="secondary" onClick={() => goToPage(pagination.last_page)}>
@@ -543,7 +544,7 @@ export function MarketplacePage() {
         </section>
       ) : (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>{hasActiveFilters ? 'No listings match your filters' : 'No available listings yet'}</h2>
           <p>
             {hasActiveFilters

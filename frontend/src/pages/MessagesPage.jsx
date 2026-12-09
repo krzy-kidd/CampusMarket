@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Button, FormField, TextArea } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
 import { formatDateTime as formatMessageDate, formatPrice } from '../lib/formatters.js'
@@ -160,7 +161,7 @@ export function MessagesPage() {
         </>
       ) : (
         <section className="marketplace-empty">
-          <span className="marketplace-empty-mark" aria-hidden="true">cT</span>
+          <BrandLogo className="marketplace-empty-mark" alt="" aria-hidden="true" />
           <h2>No conversations yet</h2>
           <p>{adminPreview ? 'There are no conversations for this admin account.' : 'Open a listing and send the seller a message to start a private conversation.'}</p>
           <Link className="primary-link" to="/marketplace">Browse listings</Link>

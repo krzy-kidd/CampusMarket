@@ -117,6 +117,30 @@ test('signed-in student is redirected away from the sign-in page', async ({ page
   await expect(page).toHaveURL(/\/marketplace$/)
 })
 
+test('sign-in promo photo fills the background', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => json(route, {}, 401))
+
+  await page.goto('/login')
+
+  const promoPhoto = page.locator('.auth-promo-background')
+  await expect(promoPhoto).toBeVisible()
+  await expect.poll(() => promoPhoto.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
+  const brandLogo = page.locator('.auth-promo-brand-logo')
+  await expect(brandLogo).toBeVisible()
+  await expect.poll(() => brandLogo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.auth-promo-brand')).toContainText('RECREO')
+  const imageLayout = await promoPhoto.evaluate((image) => ({
+    image: image.getBoundingClientRect(),
+    panel: image.parentElement.getBoundingClientRect(),
+    opacity: getComputedStyle(image).opacity,
+    objectFit: getComputedStyle(image).objectFit,
+  }))
+  expect(imageLayout.image.width).toBeGreaterThan(imageLayout.panel.width * 0.95)
+  expect(imageLayout.image.height).toBeGreaterThan(imageLayout.panel.height * 0.95)
+  expect(imageLayout.opacity).toBe('1')
+  expect(imageLayout.objectFit).toBe('cover')
+})
+
 test('remember me stays compact and is sent with the login request', async ({ page }) => {
   let loginPayload
   await page.route('**/api/auth/me', (route) => json(route, {}, 401))

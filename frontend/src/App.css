@@ -9,11 +9,25 @@
 }
 
 .wordmark {
+  align-items: center;
   color: var(--ink);
+  display: flex;
   font-size: 1.1rem;
   font-weight: 750;
+  gap: 0.3rem;
   letter-spacing: -0.04em;
   text-decoration: none;
+}
+
+.brand-logo {
+  display: block;
+  object-fit: contain;
+}
+
+.wordmark-logo {
+  height: 2.65rem;
+  mix-blend-mode: multiply;
+  width: 2.85rem;
 }
 
 .site-header nav a,
@@ -653,7 +667,6 @@ h1 {
   padding: 0.25rem 0.15rem 1rem;
 }
 
-.admin-brand-mark,
 .admin-avatar {
   align-items: center;
   background: #fadbe0;
@@ -666,8 +679,11 @@ h1 {
 }
 
 .admin-brand-mark {
-  font-size: 1.25rem;
+  background: #fadbe0;
+  border-radius: 0.75rem;
+  flex: 0 0 auto;
   height: 2.6rem;
+  object-fit: contain;
   width: 2.6rem;
 }
 
@@ -2122,17 +2138,10 @@ h1 {
 }
 
 .marketplace-empty-mark {
-  align-items: center;
-  background: var(--color-crimson-100);
-  border-radius: 50%;
-  color: var(--color-crimson-700);
-  display: inline-flex;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  height: 3.25rem;
-  justify-content: center;
-  margin-bottom: 1rem;
-  width: 3.25rem;
+  border-radius: var(--radius-sm);
+  height: 3.75rem;
+  margin: 0 auto 1rem;
+  width: 3.75rem;
 }
 
 .marketplace-empty h2 {
@@ -2705,58 +2714,13 @@ h1 {
   position: relative;
 }
 
-.landing-campus-glow {
-  background: radial-gradient(ellipse, rgb(255 255 255 / 90%) 0%, transparent 70%);
-  height: 110%;
-  left: -12%;
+.landing-campus-image {
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: center;
   position: absolute;
-  top: -35%;
-  width: 120%;
-}
-
-.landing-campus-art {
-  height: auto;
-  max-width: 100%;
-  position: relative;
-  width: min(100%, 560px);
-  z-index: 1;
-}
-
-.campus-art-ground {
-  fill: #f0d7dc;
-}
-
-.campus-art-building,
-.campus-art-wing {
-  fill: #fff;
-  stroke: #bd6b7b;
-  stroke-width: 3;
-}
-
-.campus-art-roof {
-  fill: #a71930;
-}
-
-.campus-art-cornice,
-.campus-art-step {
-  fill: #791326;
-}
-
-.campus-art-entry {
-  fill: #e7c1c8;
-}
-
-.campus-art-window {
-  fill: #f3e5e8;
-}
-
-.campus-art-lines,
-.campus-art-palm {
-  fill: none;
-  stroke: #791326;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 4;
+  width: 100%;
 }
 
 .landing-campus-caption {
@@ -2774,17 +2738,10 @@ h1 {
   z-index: 2;
 }
 
-.landing-caption-mark,
-.auth-brand-icon {
-  align-items: center;
-  background: var(--color-crimson-600);
+.landing-caption-mark {
   border-radius: var(--radius-md);
-  color: #fff;
-  display: inline-flex;
-  font-size: 0.85rem;
-  font-weight: var(--font-weight-bold);
+  flex: 0 0 2.25rem;
   height: 2.25rem;
-  justify-content: center;
   width: 2.25rem;
 }
 
@@ -2884,6 +2841,25 @@ h1 {
   position: relative;
 }
 
+.auth-promo::before {
+  background: linear-gradient(150deg, rgb(74 9 24 / 80%), rgb(119 16 39 / 76%));
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.auth-promo-background {
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: center;
+  position: absolute;
+  width: 100%;
+  z-index: 0;
+}
+
 .auth-promo-brand {
   align-items: center;
   display: flex;
@@ -2891,18 +2867,21 @@ h1 {
   font-weight: var(--font-weight-bold);
   gap: 0.7rem;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
-.auth-brand-icon {
+.auth-promo-brand-logo {
   background: #fff;
-  color: var(--color-crimson-700);
+  border-radius: var(--radius-sm);
+  height: 3.75rem;
+  padding: 0.15rem;
+  width: 3.75rem;
 }
 
 .auth-promo-copy {
   max-width: 25rem;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .auth-promo-copy > p {
@@ -2937,7 +2916,7 @@ h1 {
   line-height: 1.5;
   padding: 0.9rem;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .auth-promo-note > span:first-child {
@@ -2950,23 +2929,6 @@ h1 {
   font-weight: var(--font-weight-bold);
   height: 1.4rem;
   justify-content: center;
-}
-
-.auth-promo-decoration {
-  bottom: 4rem;
-  opacity: 0.16;
-  position: absolute;
-  right: -2rem;
-  width: 100%;
-}
-
-.auth-promo-decoration svg {
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 3;
-  width: 100%;
 }
 
 .auth-form-panel {

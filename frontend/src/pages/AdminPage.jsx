@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import api from '../lib/api.js'
 import { getErrorMessage } from '../lib/http.js'
 import { cacheCurrentUser, getCurrentUser } from '../lib/session.js'
@@ -361,7 +362,7 @@ function AdminPage() {
       <div className="admin-layout">
         <aside className="admin-sidebar">
           <div className="admin-brand">
-            <span className="admin-brand-mark" aria-hidden="true">C</span>
+            <BrandLogo className="admin-brand-mark" alt="" aria-hidden="true" />
             <span><strong>RECREO</strong><small>ADMIN WORKSPACE</small></span>
           </div>
           <p className="admin-nav-label">WORKSPACE</p>

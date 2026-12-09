@@ -1,5 +1,7 @@
 import { Link, useOutletContext } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Badge, Button, Card } from '../components/ui.jsx'
+import campusPhoto from '../assets/images/images-16.jpg'
 import Aurora from '../components/reactbits/Aurora/Aurora.jsx'
 import SpotlightCard from '../components/reactbits/SpotlightCard/SpotlightCard.jsx'
 import ShinyText from '../components/reactbits/ShinyText/ShinyText.jsx'
@@ -43,19 +45,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="landing-campus-visual" aria-hidden="true">
-            <div className="landing-campus-glow" />
-            <svg className="landing-campus-art" viewBox="0 0 640 440" role="presentation">
-              <path className="campus-art-ground" d="M25 350h590v65H25z" />
-              <path className="campus-art-building" d="M150 345V174h340v171z" />
-              <path className="campus-art-wing" d="M88 345V231h74v114zm403 0V231h61v114z" />
-              <path className="campus-art-roof" d="M125 176 320 75l196 101z" />
-              <path className="campus-art-cornice" d="M140 183h370v14H140z" />
-              <path className="campus-art-entry" d="M278 345v-96q42-58 84 0v96z" />
-              <path className="campus-art-step" d="M260 345h120v15H260zm-15 16h150v12H245z" />
-              <path className="campus-art-window" d="M180 217h40v43h-40zm72 0h40v43h-40zm128 0h40v43h-40zm72 0h33v43h-33zM180 283h40v43h-40zm72 0h40v43h-40zm128 0h40v43h-40zm72 0h33v43h-33z" />
-              <path className="campus-art-lines" d="M320 125v47m-176 25h370M162 345V215m316 130V215" />
-              <path className="campus-art-palm" d="M72 345q7-82-9-132m8 6q-23-21-26-41 22 9 32 28 3-29 21-43 4 25-13 48 23-19 45-17-12 22-46 26m-27 56q-18-17-18-34 19 9 30 25m427 117q8-75-6-122m6 11q-20-17-23-35 20 8 29 24 2-25 18-37 4 22-12 42 21-17 40-15-11 20-40 23m-28 47q-17-15-17-30 17 8 27 22" />
-            </svg>
+            <img className="landing-campus-image" src={campusPhoto} alt="" />
             <div className="landing-campus-caption">
               <Magnet
                 wrapperClassName="landing-caption-magnet"
@@ -65,7 +55,7 @@ export default function HomePage() {
                 tilt={10}
                 scale={1.04}
               >
-                <span className="landing-caption-mark">cT</span>
+                <BrandLogo className="landing-caption-mark" alt="" aria-hidden="true" />
               </Magnet>
               <span><strong>Made for campus.</strong><small>Buy, sell, connect.</small></span>
             </div>

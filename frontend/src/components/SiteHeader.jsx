@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import RoutePrefetchLink from './RoutePrefetchLink.jsx'
+import BrandLogo from './BrandLogo.jsx'
 import api from '../lib/api.js'
 import useSession from './useSession.js'
 
@@ -139,7 +140,8 @@ export default function SiteHeader({ variant = 'default', pathname = '' }) {
   return (
     <header className={`site-header${isLanding ? ' landing-header' : ' app-site-header'}${menuOpen ? ' is-open' : ''}`}>
       <RoutePrefetchLink className="wordmark" to="/" aria-label="RECREO home">
-        RECREO
+        <BrandLogo className="wordmark-logo" alt="" aria-hidden="true" />
+        <span>RECREO</span>
       </RoutePrefetchLink>
       {!isLanding && !landingSessionChecking && (
         <button

@@ -67,9 +67,16 @@ function transactionResponse(id, title) {
 test('public landing page presents the campus marketplace and entry points', async ({ page }) => {
   await page.goto('/')
 
+  const siteLogo = page.locator('.wordmark-logo')
+  await expect(siteLogo).toBeVisible()
+  await expect.poll(() => siteLogo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.wordmark')).toContainText('RECREO')
   await expect(page.getByRole('heading', { name: /buy and sell within your campus community/i })).toBeVisible()
   await expect(page.getByRole('link', { name: /browse marketplace/i })).toHaveAttribute('href', '/marketplace')
   await expect(page.getByRole('link', { name: /create account/i })).toHaveAttribute('href', '/register')
+  const campusImage = page.locator('.landing-campus-image')
+  await expect(campusImage).toBeVisible()
+  await expect.poll(() => campusImage.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
   await expect(page.getByText('Meet on campus')).toBeVisible()
   await expect(page.locator('.landing-category-spotlight')).toHaveCount(5)
   await expect(page.getByRole('link', { name: /textbooks and educational materials/i })).toHaveAttribute('href', '/marketplace')

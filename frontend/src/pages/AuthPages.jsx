@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import BrandLogo from '../components/BrandLogo.jsx'
 import { Button, Card, FormField, SelectInput, TextInput } from '../components/ui.jsx'
+import campusPhoto from '../assets/images/images (1).jpg'
 import api from '../lib/api.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
 import { cacheCurrentUser, clearCurrentUserCache, getCurrentUser } from '../lib/session.js'
@@ -73,7 +75,7 @@ function AuthLayout({ children }) {
     <main className="auth-page">
       <aside className="auth-promo">
         <div className="auth-promo-brand" aria-label="RECREO">
-          <span className="auth-brand-icon" aria-hidden="true">cT</span>
+          <BrandLogo className="auth-promo-brand-logo" alt="" aria-hidden="true" />
           <span>RECREO</span>
         </div>
         <div className="auth-promo-copy">
@@ -85,11 +87,7 @@ function AuthLayout({ children }) {
           <span aria-hidden="true">✓</span>
           <span>Student email and annual COR verification help keep the community focused on WMSU.</span>
         </div>
-        <div className="auth-promo-decoration" aria-hidden="true">
-          <svg viewBox="0 0 500 170">
-            <path d="M35 155V82h430v73M80 82 250 20l170 62M115 96h43v59h-43zm75 0h43v59h-43zm75 0h43v59h-43zm75 0h43v59h-43zM227 155v-40q23-34 46 0v40" />
-          </svg>
-        </div>
+        <img className="auth-promo-background" src={campusPhoto} alt="" aria-hidden="true" />
       </aside>
       <div className="auth-form-panel">{children}</div>
     </main>
