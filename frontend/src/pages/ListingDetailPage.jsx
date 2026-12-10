@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import { Badge, Button, FormField, Modal, SelectInput, TextArea } from '../components/ui.jsx'
 import { RatingSummary } from '../components/marketplace/ListingCard.jsx'
 import VerificationRequiredModal from '../components/VerificationRequiredModal.jsx'
+import TrustWarning from '../components/TrustWarning.jsx'
 import { needsFullVerification } from '../lib/verification.js'
 import { CONDITION_LABELS, formatPrice } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
@@ -227,6 +228,7 @@ export function ListingDetailPage() {
             {listing.seller.is_verified && <Badge variant="success">Verified WMSU student</Badge>}
             <RatingSummary seller={listing.seller} />
           </div>
+          <TrustWarning risk={listing.seller.risk} compact />
           {adminPreview && (
             <p className="account-notice" role="status">
               Admin preview: this listing is view-only. Buying, messaging, and reporting are unavailable.

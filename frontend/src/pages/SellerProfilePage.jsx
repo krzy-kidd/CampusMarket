@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
 import api, { getCachedGet } from '../lib/api.js'
 import { Badge, Button, Card, TextArea } from '../components/ui.jsx'
+import TrustWarning from '../components/TrustWarning.jsx'
 
 export default function SellerProfilePage() {
   const { sellerId } = useParams()
@@ -81,6 +82,7 @@ export default function SellerProfilePage() {
           <p>Cancellation totals include transactions cancelled by either participant. RECREO does not assign fault.</p>
           {seller.is_repeat_seller && <Badge variant="success">Repeat seller · 2+ completed sales</Badge>}
         </section>
+        <TrustWarning risk={seller.risk} />
         {!adminPreview && seller.can_report && !reportMessage && (
           <form onSubmit={submitReport}>
             <label>Report this seller

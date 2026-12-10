@@ -66,7 +66,7 @@ export function Categories({ records, subcategories, form, setForm, busy, onSubm
   return (
     <>
       <h2>Categories</h2>
-      <form className="admin-form" onSubmit={onSubmitCategory}>
+      <form className="admin-form admin-form--even" onSubmit={onSubmitCategory}>
         <label>Category name<input value={form.category_name || ''} onChange={(event) => setForm({ ...form, category_name: event.target.value })} required maxLength="150" /></label>
         <label>Description<textarea value={form.description || ''} onChange={(event) => setForm({ ...form, description: event.target.value })} rows="2" /></label>
         <button className="primary-link" disabled={busy}>Add category</button>
@@ -83,7 +83,7 @@ export function Categories({ records, subcategories, form, setForm, busy, onSubm
         ))}
       </div>
       <h3>Subcategories</h3>
-      <form className="admin-form" onSubmit={(event) => onSubmitSubcategory(event, {
+      <form className="admin-form admin-form--even" onSubmit={(event) => onSubmitSubcategory(event, {
         category_id: form.category_id,
         subcategory_name: form.subcategory_name,
         description: form.description,
@@ -130,6 +130,23 @@ export function Students({ records, search, setSearch, busy, onUpdate, onDelete 
                   <span aria-hidden="true">{student.email_verified_at ? '✓' : '!'}</span>
                   {student.email_verified_at ? 'Email verified' : 'Email not verified'}
                 </span>
+                {student.risk && student.risk.level !== 'clear' && (
+                  <div className="admin-student-risk">
+                    <span className={`admin-risk-badge is-${student.risk.level}`}>
+                      {student.risk.level === 'high' ? 'High risk' : 'Caution'} · score {student.risk.score}
+                    </span>
+                    {student.risk.reasons?.length > 0 && (
+                      <ul className="admin-risk-reasons">
+                        {student.risk.reasons.map((reason) => (
+                          <li key={reason.key}>
+                            {reason.label}
+                            {reason.count > 1 ? ` (${reason.count})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <label className="admin-inline-field admin-student-status">
@@ -208,7 +225,7 @@ export function CampusLocations({ records, form, setForm, busy, onSubmit, onUpda
     <>
       <h2>Campus meetup locations</h2>
       <p className="status-detail">Offer public, visible campus meeting spots. Deactivating a location keeps it on existing transactions but removes it from new meetup choices.</p>
-      <form className="admin-form" onSubmit={onSubmit}>
+      <form className="admin-form admin-form--even" onSubmit={onSubmit}>
         <label>
           Location name
           <input

@@ -449,4 +449,114 @@ class DatabaseSchemaTest extends TestCase
 
         $listing->delete();
     }
+
+    public function test_check_constraints_reject_reversed_academic_years_and_self_transactions(): void
+    {
+        try {
+            AcademicYear::create([
+                'academic_year' => '2028-2029',
+                'start_date' => '2029-08-01',
+                'end_date' => '2028-07-31',
+                'is_current' => false,
+            ]);
+            $this->fail('Reversed academic year dates must be rejected.');
+        } catch (QueryException) {
+            $this->assertDatabaseMissing('academic_years', ['academic_year' => '2028-2029']);
+        }
+
+        $user = User::factory()->create();
+        $category = Category::create(['category_name' => 'Check Constraint Books']);
+        $listing = Listing::create([
+            'seller_id' => $user->id,
+            'category_id' => $category->id,
+            'title' => 'Self-buy guard test',
+            'description' => 'Ensures buyer and seller cannot be identical.',
+            'price' => '150.00',
+            'condition_rating' => 2,
+        ]);
+
+        $this->expectException(QueryException::class);
+
+        Transaction::create([
+            'listing_id' => $listing->id,
+            'buyer_id' => $user->id,
+            'seller_id' => $user->id,
+            'agreed_price' => $listing->price,
+        ]);
+    }
+
+    public function test_database_reporting_views_return_consistent_summaries(): void
+    {
+        $academicYear = AcademicYear::create([
+            'academic_year' => '2026-2027',
+            'start_date' => '2026-08-01',
+            'end_date' => '2027-07-31',
+            'is_current' => true,
+        ]);
+        $seller = User::factory()->create(['email_verified_at' => now()]);
+        $buyer = User::factory()->create(['email_verified_at' => now()]);
+        Verification::create([
+            'user_id' => $seller->id,
+            'academic_year_id' => $academicYear->id,
+            'cor_file_path' => 'cor/private/view-test.pdf',
+            'submission_status' => 'approved',
+            'submitted_at' => now(),
+            'reviewed_at' => now(),
+        ]);
+
+        $category = Category::create(['category_name' => 'View Test Category']);
+        $listing = Listing::create([
+            'seller_id' => $seller->id,
+            'category_id' => $category->id,
+            'title' => 'Calculus Textbook',
+            'description' => 'Clean textbook for view check.',
+            'price' => '350.00',
+            'condition_rating' => 1,
+        ]);
+
+        $availableRow = DB::table('v_verified_available_listings')
+            ->where('listing_id', $listing->id)
+            ->first();
+        $this->assertNotNull($availableRow);
+        $this->assertSame('Calculus Textbook', $availableRow->title);
+
+        $transaction = $this->createCompletedTransaction($listing, $buyer, $seller);
+        $transaction->reviews()->create([
+            'reviewer_id' => $buyer->id,
+            'reviewed_user_id' => $seller->id,
+            'rating' => 5,
+            'comment' => 'Smooth campus meetup.',
+        ]);
+
+        $reputationRow = DB::table('v_seller_reputation_summary')
+            ->where('user_id', $seller->id)
+            ->first();
+        $this->assertNotNull($reputationRow);
+        $this->assertSame(1, (int) $reputationRow->completed_sales_count);
+        $this->assertSame(1, (int) $reputationRow->visible_review_count);
+        $this->assertSame(5.0, (float) $reputationRow->average_rating);
+
+        $overviewRow = DB::table('v_transaction_overview')
+            ->where('transaction_id', $transaction->id)
+            ->first();
+        $this->assertNotNull($overviewRow);
+        $this->assertSame('completed', $overviewRow->transaction_status);
+
+        DB::table('reports')->insert([
+            'reporter_id' => $buyer->id,
+            'reported_user_id' => $seller->id,
+            'listing_id' => $listing->id,
+            'reason' => 'Other',
+            'description' => 'Open moderation queue view test.',
+            'report_status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $queueRow = DB::table('v_open_moderation_queue')
+            ->where('listing_id', $listing->id)
+            ->first();
+        $this->assertNotNull($queueRow);
+        $this->assertSame('pending', $queueRow->report_status);
+    }
 }

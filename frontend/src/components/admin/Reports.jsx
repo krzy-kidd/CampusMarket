@@ -14,22 +14,29 @@ export function Reports({ records, busy, onUpdate, onDeleteListingContent, forma
 
   return (
     <>
-      <h2>{isDisputes ? 'Transaction disputes' : 'Marketplace reports'}</h2>
+      <div className="admin-section-heading">
+        <h2>{isDisputes ? 'Transaction disputes' : 'Marketplace reports'}</h2>
+        <p>{records.length} {records.length === 1 ? 'record' : 'records'}</p>
+      </div>
       <div className="admin-record-list">
         {records.map((report) => {
           const reportedListing = report.transaction?.listing || report.listing
+          const status = report.report_status
           return (
           <article className="admin-record admin-report-record" key={report.id}>
-            <h3>{report.reason} <span className="status-pill">{report.report_status.replaceAll('_', ' ')}</span></h3>
-            <p>Reported by {report.reporter?.first_name} {report.reporter?.last_name} · <time dateTime={report.created_at}>{formatDateTime(report.created_at)}</time></p>
-            <p>{report.description}</p>
+            <header className="admin-report-header">
+              <h3>{report.reason}</h3>
+              <span className={`status-pill status-pill-${status}`}>{status.replaceAll('_', ' ')}</span>
+            </header>
+            <p className="admin-record-meta">Reported by {report.reporter?.first_name} {report.reporter?.last_name} · <time dateTime={report.created_at}>{formatDateTime(report.created_at)}</time></p>
+            {report.description && <p className="admin-report-description">{report.description}</p>}
             {reportedListing && (
               <div className="admin-report-listing">
                 {(reportedListing.images || []).slice(0, 1).map((image) => (
                   <img key={image.id} src={image.public_url} alt={reportedListing.title} loading="lazy" decoding="async" />
                 ))}
                 <div className="admin-report-listing-summary">
-                  <p>Listing: {reportedListing.title}</p>
+                  <p className="admin-report-listing-title">Listing: {reportedListing.title}</p>
                   <p>Listed by: {reportedListing.seller?.first_name} {reportedListing.seller?.last_name} ({reportedListing.seller?.email})</p>
                 </div>
               </div>
@@ -95,7 +102,12 @@ export function Reports({ records, busy, onUpdate, onDeleteListingContent, forma
                 <p className="status-detail">Payment status is reported by participants. RECREO does not process, verify, or reverse off-platform payments.</p>
               </>
             )}
-            {report.resolution_notes && <p>Resolution: {report.resolution_notes}</p>}
+            {report.resolution_notes && (
+              <div className="admin-report-resolution">
+                <strong>Resolution</strong>
+                <p>{report.resolution_notes}</p>
+              </div>
+            )}
             {report.has_evidence && <a href={apiUrl(`/api/auth/admin/reports/${report.id}/evidence`)} target="_blank" rel="noreferrer">Open private report evidence</a>}
             {!['resolved', 'dismissed'].includes(report.report_status) && (
               <div className="admin-actions">

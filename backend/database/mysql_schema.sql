@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS academic_years (
     current_year_guard TINYINT UNSIGNED GENERATED ALWAYS AS
       (CASE WHEN is_current = 1 THEN 1 ELSE NULL END) STORED UNIQUE,
     created_at TIMESTAMP NULL,
-    updated_at TIMESTAMP NULL
+    updated_at TIMESTAMP NULL,
+    CONSTRAINT academic_years_date_order_check CHECK (start_date <= end_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS verifications (
@@ -243,6 +244,8 @@ CREATE TABLE IF NOT EXISTS listings (
     INDEX listings_subcategory_id_listing_status_index (subcategory_id, listing_status),
     INDEX listings_seller_id_listing_status_index (seller_id, listing_status),
     INDEX listings_created_at_index (created_at),
+    CONSTRAINT listings_price_positive_check CHECK (price > 0),
+    CONSTRAINT listings_condition_rating_check CHECK (condition_rating BETWEEN 1 AND 4),
     CONSTRAINT listings_quantity_status_check CHECK (quantity_available > 0 OR listing_status IN ('sold', 'archived')),
     CONSTRAINT listings_seller_id_foreign FOREIGN KEY (seller_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT listings_category_id_foreign FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT,
@@ -362,6 +365,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     INDEX transactions_buyer_updated_id_index (buyer_id, updated_at, id),
     INDEX transactions_seller_updated_id_index (seller_id, updated_at, id),
     INDEX transactions_unlock_deadline_idx (transaction_status, buyer_unlock_response_deadline),
+    CONSTRAINT transactions_agreed_price_positive_check CHECK (agreed_price > 0),
+    CONSTRAINT transactions_distinct_participants_check CHECK (buyer_id <> seller_id),
     CONSTRAINT transactions_listing_id_foreign FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE RESTRICT,
     CONSTRAINT transactions_active_listing_id_foreign FOREIGN KEY (active_listing_id) REFERENCES listings (id) ON DELETE RESTRICT,
     CONSTRAINT transactions_buyer_id_foreign FOREIGN KEY (buyer_id) REFERENCES users (id) ON DELETE RESTRICT,
@@ -453,6 +458,8 @@ CREATE TABLE IF NOT EXISTS reviews (
     UNIQUE KEY reviews_transaction_id_reviewer_id_unique (transaction_id, reviewer_id),
     INDEX reviews_reviewed_user_id_created_at_index (reviewed_user_id, created_at),
     INDEX reviews_reviewed_user_moderation_rating_index (reviewed_user_id, moderation_status, rating, created_at),
+    CONSTRAINT reviews_rating_range_check CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT reviews_distinct_participants_check CHECK (reviewer_id <> reviewed_user_id),
     CONSTRAINT reviews_transaction_id_foreign FOREIGN KEY (transaction_id) REFERENCES transactions (id) ON DELETE RESTRICT,
     CONSTRAINT reviews_reviewer_id_foreign FOREIGN KEY (reviewer_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT reviews_reviewed_user_id_foreign FOREIGN KEY (reviewed_user_id) REFERENCES users (id) ON DELETE RESTRICT,
@@ -752,4 +759,127 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+CREATE OR REPLACE VIEW v_verified_available_listings AS
+SELECT
+    l.id AS listing_id,
+    l.title,
+    l.price,
+    l.quantity_available,
+    l.condition_rating,
+    l.listing_status,
+    l.created_at,
+    c.id AS category_id,
+    c.category_name,
+    sc.id AS subcategory_id,
+    sc.subcategory_name,
+    u.id AS seller_id,
+    u.first_name AS seller_first_name,
+    u.last_name AS seller_last_name,
+    u.college AS seller_college,
+    u.course AS seller_course,
+    (
+        SELECT li.image_url
+        FROM listing_images AS li
+        WHERE li.listing_id = l.id
+        ORDER BY li.position ASC, li.id ASC
+        LIMIT 1
+    ) AS primary_image_url
+FROM listings AS l
+INNER JOIN users AS u ON u.id = l.seller_id
+INNER JOIN categories AS c ON c.id = l.category_id
+LEFT JOIN subcategories AS sc ON sc.id = l.subcategory_id
+INNER JOIN verifications AS v ON v.user_id = u.id AND v.submission_status = 'approved'
+INNER JOIN academic_years AS ay ON ay.id = v.academic_year_id AND ay.is_current = 1
+WHERE l.listing_status = 'available'
+  AND l.quantity_available > 0
+  AND u.account_status = 'active'
+  AND u.email_verified_at IS NOT NULL;
+
+CREATE OR REPLACE VIEW v_seller_reputation_summary AS
+SELECT
+    u.id AS user_id,
+    u.first_name,
+    u.last_name,
+    u.account_status,
+    COALESCE(sales.completed_sales_count, 0) AS completed_sales_count,
+    COALESCE(sales.cancelled_transactions_count, 0) AS cancelled_transactions_count,
+    COALESCE(rev.visible_review_count, 0) AS visible_review_count,
+    rev.average_rating,
+    COALESCE(rep.open_report_count, 0) AS open_report_count
+FROM users AS u
+LEFT JOIN (
+    SELECT
+        seller_id,
+        SUM(CASE WHEN transaction_status = 'completed' THEN 1 ELSE 0 END) AS completed_sales_count,
+        SUM(CASE WHEN transaction_status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_transactions_count
+    FROM transactions
+    GROUP BY seller_id
+) AS sales ON sales.seller_id = u.id
+LEFT JOIN (
+    SELECT
+        reviewed_user_id,
+        COUNT(*) AS visible_review_count,
+        ROUND(AVG(rating), 2) AS average_rating
+    FROM reviews
+    WHERE moderation_status = 'visible'
+    GROUP BY reviewed_user_id
+) AS rev ON rev.reviewed_user_id = u.id
+LEFT JOIN (
+    SELECT
+        reported_user_id,
+        COUNT(*) AS open_report_count
+    FROM reports
+    WHERE report_status IN ('pending', 'in_review')
+      AND reported_user_id IS NOT NULL
+    GROUP BY reported_user_id
+) AS rep ON rep.reported_user_id = u.id;
+
+CREATE OR REPLACE VIEW v_transaction_overview AS
+SELECT
+    t.id AS transaction_id,
+    t.listing_id,
+    l.title AS listing_title,
+    t.agreed_price,
+    t.transaction_status,
+    t.payment_method,
+    t.meetup_date,
+    t.meetup_time,
+    COALESCE(cl.name, t.meetup_location) AS resolved_meetup_location,
+    cl.zone AS meetup_zone,
+    t.buyer_id,
+    CONCAT(buyer.first_name, ' ', buyer.last_name) AS buyer_name,
+    t.seller_id,
+    CONCAT(seller.first_name, ' ', seller.last_name) AS seller_name,
+    t.completed_at,
+    t.cancelled_at,
+    t.disputed_at,
+    t.created_at
+FROM transactions AS t
+INNER JOIN listings AS l ON l.id = t.listing_id
+INNER JOIN users AS buyer ON buyer.id = t.buyer_id
+INNER JOIN users AS seller ON seller.id = t.seller_id
+LEFT JOIN campus_locations AS cl ON cl.id = t.meetup_location_id;
+
+CREATE OR REPLACE VIEW v_open_moderation_queue AS
+SELECT
+    r.id AS report_id,
+    r.report_status,
+    r.is_transaction_dispute,
+    r.reason,
+    r.created_at,
+    reporter.id AS reporter_id,
+    CONCAT(reporter.first_name, ' ', reporter.last_name) AS reporter_name,
+    r.reported_user_id,
+    CONCAT(reported.first_name, ' ', reported.last_name) AS reported_user_name,
+    r.listing_id,
+    l.title AS listing_title,
+    r.transaction_id,
+    t.transaction_status
+FROM reports AS r
+INNER JOIN users AS reporter ON reporter.id = r.reporter_id
+LEFT JOIN users AS reported ON reported.id = r.reported_user_id
+LEFT JOIN listings AS l ON l.id = r.listing_id
+LEFT JOIN transactions AS t ON t.id = r.transaction_id
+WHERE r.report_status IN ('pending', 'in_review');
 

@@ -4,6 +4,10 @@ RECREO is a fixed-price buying and selling marketplace for the Western
 Mindanao State University community. The application is split into a React
 frontend and a Laravel REST API.
 
+For complete academic project documentation—including overview, business rules,
+EERD, 3NF relational schema, data dictionary, SQL views, least-privilege DB
+setup, and user manual—see [docs/FINAL_DOCUMENTATION.md](docs/FINAL_DOCUMENTATION.md).
+
 ## Requirements
 
 - Node.js 20.19+ or 22.12+
@@ -16,9 +20,14 @@ frontend and a Laravel REST API.
    `http://localhost/phpmyadmin`, import `backend/database/mysql_schema.sql`,
    and use the local XAMPP MySQL-compatible service. The script creates the
    `recreo` database and is for a fresh database; do not import it over an
-   existing database. Copy `backend/.env.example` to `backend/.env`; the
-   default XAMPP settings use `127.0.0.1:3306`, username `root`, and a blank
-   password. Do not commit `backend/.env`.
+   existing database. For production or least-privilege local setups, apply
+   `backend/database/sql/security/mysql_least_privilege_users.sql` (after
+   updating the placeholder passwords) so the application connects as the
+   restricted `recreo_app` user (`SELECT, INSERT, UPDATE, DELETE` on
+   `recreo.*` only) instead of `root`. Copy `backend/.env.example` to
+   `backend/.env`; default XAMPP installations use `127.0.0.1:3306` (default
+   `root` with blank password for quick local setup, or `recreo_app` for
+   least privilege). Do not commit `backend/.env`.
 2. Add XAMPP's `php` directory (usually `C:\xampp\php`) to your terminal's
    PATH, then from `backend` run:
    ```powershell
@@ -145,7 +154,8 @@ The configured seller unlock-response window is stored in
 `platform_settings` and defaults to 24 hours.
 
 `backend/database/mysql_schema.sql` is the MySQL schema. It creates the tables,
-indexes, foreign keys, integrity triggers, and default platform setting.
+indexes, foreign keys, `CHECK` constraints, integrity triggers, reporting views,
+and default platform settings.
 Import it into MySQL, then configure the `DB_*` values in `backend/.env`. PHP
 migrations are not used; database changes use SQL files. The default seeder
 does not create sample users.

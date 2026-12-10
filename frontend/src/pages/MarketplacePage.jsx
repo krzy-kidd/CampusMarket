@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo.jsx'
 import { Button } from '../components/ui.jsx'
 import ListingCard from '../components/marketplace/ListingCard.jsx'
 import MarketplaceFilters from '../components/marketplace/MarketplaceFilters.jsx'
 import SpotlightCard from '../components/reactbits/SpotlightCard/SpotlightCard.jsx'
-import { formatPrice, getMarketplaceFilters } from '../components/marketplace/marketplaceUtils.js'
+import { CONDITION_LABELS, formatPrice, getMarketplaceFilters } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
 import api, { getCachedGet } from '../lib/api.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
@@ -227,7 +227,7 @@ export function MarketplacePage() {
     else setReloadKey((key) => key + 1)
   }
 
-  async function toggleFavorite(listing) {
+  const toggleFavorite = useCallback(async (listing) => {
     if (!user || adminPreview || favoriteBusyIds.has(listing.id)) return
     setFavoriteBusyIds((current) => new Set(current).add(listing.id))
     setError('')
@@ -253,7 +253,7 @@ export function MarketplacePage() {
         return next
       })
     }
-  }
+  }, [adminPreview, favoriteBusyIds, favoriteIds, user])
 
   async function saveCurrentSearch() {
     if (!user || adminPreview || savedSearchBusy) return
@@ -417,21 +417,6 @@ export function MarketplacePage() {
               <p>Meet in a public campus spot. Agree on payment directly; RECREO does not process payments.</p>
             </div>
           </section>
-      {campusLocations.length > 0 && (
-        <details className="campus-pickup-directory">
-          <summary>Public campus meetup and pickup spots</summary>
-          <p>Choose a visible campus location when arranging an exchange. Do not share your live location or meet privately.</p>
-          <div>
-            {campusLocations.map((location) => (
-              <article key={location.id}>
-                <strong>{location.name}</strong>
-                <span>{location.zone}</span>
-                {location.description && <small>{location.description}</small>}
-              </article>
-            ))}
-          </div>
-        </details>
-      )}
       {user && !adminPreview && (
         <section className="saved-search-toolbar" aria-label="Saved searches">
           <div>
@@ -465,6 +450,26 @@ export function MarketplacePage() {
 
         </aside>
         <section className="marketplace-results" aria-label="Marketplace listings">
+        {campusLocations.length > 0 && (
+          <details className="campus-pickup-directory campus-pickup-directory--top" open>
+            <summary>Public campus meetup and pickup spots</summary>
+            <p>Choose a visible campus location when arranging an exchange. Do not share your live location or meet privately.</p>
+            <div
+              className="campus-pickup-list"
+              role="group"
+              aria-label="Campus meetup locations"
+              tabIndex={0}
+            >
+              {campusLocations.map((location) => (
+                <article key={location.id}>
+                  <strong>{location.name}</strong>
+                  <span>{location.zone}</span>
+                  {location.description && <small>{location.description}</small>}
+                </article>
+              ))}
+            </div>
+          </details>
+        )}
         {activeFilterChips.length > 0 && (
           <section className="marketplace-active-filters" aria-label="Active filters">
             <span className="marketplace-active-filters-label">Filtering by</span>

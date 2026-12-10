@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Verification;
 use App\Support\SqlFile;
+use App\Support\UserRiskAssessor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -109,6 +110,7 @@ class PublicUserController extends Controller
                 'completed_purchases_count' => (int) $trustStats->completed_purchases_count,
                 'cancelled_transactions_count' => (int) $trustStats->cancelled_transactions_count,
                 'is_repeat_seller' => (int) $trustStats->completed_sales_count >= 2,
+                'risk' => UserRiskAssessor::publicSummary($user),
                 'listings' => $listings,
                 'reviews' => $reviews->map(fn (Review $review): array => [
                     'id' => $review->id,

@@ -10,6 +10,7 @@ use App\Models\Subcategory;
 use App\Models\User;
 use App\Models\Verification;
 use App\Support\SqlFile;
+use App\Support\UserRiskAssessor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -646,6 +647,11 @@ class ListingController extends Controller
     ): Collection {
         $currentYearId ??= AcademicYear::currentId();
         $sellerIds = $listings->pluck('seller_id')->unique()->all();
+        $sellerRisks = UserRiskAssessor::assessMany(
+            $listings->pluck('seller')
+                ->filter()
+                ->unique(fn (User $seller): int => (int) $seller->id),
+        );
         $imageDisk = Storage::disk($this->imageDisk());
         $sellerRatings = $sellerIds
             ? Review::query()
@@ -666,8 +672,9 @@ class ListingController extends Controller
                 ->all()
             : []);
 
-        return $listings->map(function (Listing $listing) use ($sellerRatings, $verifiedSellerIds, $imageDisk): array {
+        return $listings->map(function (Listing $listing) use ($sellerRatings, $verifiedSellerIds, $sellerRisks, $imageDisk): array {
             $rating = $sellerRatings->get($listing->seller_id);
+            $risk = $sellerRisks[(int) $listing->seller_id] ?? null;
 
             return [
                 'id' => $listing->id,
@@ -701,6 +708,7 @@ class ListingController extends Controller
                         && in_array((int) $listing->seller_id, $verifiedSellerIds, true),
                     'rating_average' => $rating ? round((float) $rating->rating_average, 2) : null,
                     'rating_count' => $rating ? (int) $rating->rating_count : 0,
+                    'risk' => $risk !== null ? UserRiskAssessor::publicPayload($risk) : null,
                 ],
                 'images' => $listing->images->map(fn ($image): array => [
                     'id' => $image->id,

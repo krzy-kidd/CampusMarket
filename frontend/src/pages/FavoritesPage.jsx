@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { Badge, Button, Card } from '../components/ui.jsx'
 import api, { getCachedGet } from '../lib/api.js'
+import { formatPrice } from '../lib/formatters.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
 
 export default function FavoritesPage() {
@@ -59,15 +60,15 @@ export default function FavoritesPage() {
             <Card className="favorite-listing-card" as="article" key={favorite.id}>
               {favorite.listing_status === 'available' ? (
                 <Link to={`/listings/${favorite.id}`} aria-label={`View ${favorite.title}`}>
-                  {favorite.image_url ? <img src={favorite.image_url} alt={favorite.title} /> : <span className="favorite-no-image">No photo</span>}
+                  {favorite.image_url ? <img src={favorite.image_url} alt={favorite.title} loading="lazy" decoding="async" /> : <span className="favorite-no-image">No photo</span>}
                 </Link>
               ) : (
-                favorite.image_url ? <img src={favorite.image_url} alt={favorite.title} /> : <span className="favorite-no-image">No photo</span>
+                favorite.image_url ? <img src={favorite.image_url} alt={favorite.title} loading="lazy" decoding="async" /> : <span className="favorite-no-image">No photo</span>
               )}
               <div>
                 <p className="listing-category">{favorite.category_name}</p>
                 <h2>{favorite.listing_status === 'available' ? <Link to={`/listings/${favorite.id}`}>{favorite.title}</Link> : favorite.title}</h2>
-                <p className="listing-price">{new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(favorite.price))}</p>
+                <p className="listing-price">{formatPrice(favorite.price)}</p>
                 <p className="listing-meta">{favorite.seller.first_name} {favorite.seller.last_name}</p>
                 {favorite.listing_status === 'available'
                   ? <Badge variant="success">Available</Badge>

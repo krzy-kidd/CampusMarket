@@ -46,8 +46,25 @@ trait UsesMySqlSchema
 
         $connection->statement('SET FOREIGN_KEY_CHECKS=0');
         try {
-            foreach ($connection->select('SHOW TABLES') as $table) {
-                $tableName = (string) array_values((array) $table)[0];
+            $views = [];
+            $tables = [];
+            foreach ($connection->select('SHOW FULL TABLES') as $entry) {
+                $values = array_values((array) $entry);
+                $objectName = (string) $values[0];
+                $objectType = strtoupper((string) ($values[1] ?? 'BASE TABLE'));
+                if ($objectType === 'VIEW') {
+                    $views[] = $objectName;
+                } else {
+                    $tables[] = $objectName;
+                }
+            }
+
+            foreach ($views as $viewName) {
+                $quotedViewName = str_replace('`', '``', $viewName);
+                $connection->statement('DROP VIEW IF EXISTS `'.$quotedViewName.'`');
+            }
+
+            foreach ($tables as $tableName) {
                 $quotedTableName = str_replace('`', '``', $tableName);
                 $connection->statement('DROP TABLE IF EXISTS `'.$quotedTableName.'`');
             }

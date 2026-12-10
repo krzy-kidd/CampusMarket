@@ -369,6 +369,12 @@ const Aurora = ({
       if (!s.intro || reduce) state.reveal = 1;
       else if (state.reveal < 1) state.reveal = Math.min(1, state.reveal + dt / INTRO_SECONDS);
       render();
+      // Reduced motion still needs a static frame, but there is no reason to
+      // keep the render loop alive once it settles.
+      if (reduce) {
+        last = 0;
+        return;
+      }
       raf = requestAnimationFrame(frame);
     };
 
@@ -380,7 +386,7 @@ const Aurora = ({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 1.5);
       view.width = width;
       view.height = height;
       canvas.width = Math.max(1, Math.round(width * ratio));

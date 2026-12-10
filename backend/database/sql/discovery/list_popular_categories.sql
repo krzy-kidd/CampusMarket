@@ -17,5 +17,6 @@ INNER JOIN users AS seller
          AND verification.submission_status = 'approved'
    )
 GROUP BY category.id, category.category_name
+HAVING COUNT(listing.id) > 0
 ORDER BY listing_count DESC, category.category_name
 LIMIT 6;

@@ -84,9 +84,28 @@ const SpotlightCard = ({
     grain: clamp(grain, 0, 1)
   };
   const settingsRef = useRef(settings);
+  const settingsKey = [
+    form,
+    settings.fill,
+    settings.edge,
+    settings.size,
+    settings.intensity,
+    settings.borderGlow,
+    settings.proximity,
+    settings.smoothing,
+    settings.ambient,
+    settings.flare,
+    settings.grain,
+  ].join('|');
+  const settingsKeyRef = useRef(null);
 
   useEffect(() => {
     settingsRef.current = settings;
+    // Re-waking on every parent render (for example the marketplace countdown
+    // tick) forces a needless gradient repaint, so only wake when a visual
+    // setting actually changed.
+    if (settingsKeyRef.current === settingsKey) return;
+    settingsKeyRef.current = settingsKey;
     wakeRef.current?.();
   });
 
@@ -194,6 +213,7 @@ const SpotlightCard = ({
     wakeRef.current = wake;
 
     const onMove = event => {
+      if (!state.visible) return;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       pointer.active = true;
@@ -236,7 +256,7 @@ const SpotlightCard = ({
       if (state.visible) wake();
     });
     observer.observe(root);
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });

@@ -48,7 +48,7 @@ function PageLoading() {
 }
 
 function App() {
-  const { pathname, search } = useLocation()
+  const { pathname, search, hash, key: locationKey } = useLocation()
   const isLanding = pathname === '/'
   const isAdmin = pathname === '/admin'
   const isAuth = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(pathname)
@@ -73,6 +73,36 @@ function App() {
       if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
   }, [])
+
+  useEffect(() => {
+    if (!hash) return undefined
+
+    const targetId = decodeURIComponent(hash.slice(1))
+    if (!targetId) return undefined
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    let frameId
+    let attempts = 0
+
+    const scrollToTarget = () => {
+      const target = document.getElementById(targetId)
+      if (target) {
+        target.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'start',
+        })
+        return
+      }
+
+      if (attempts < 30) {
+        attempts += 1
+        frameId = window.requestAnimationFrame(scrollToTarget)
+      }
+    }
+
+    frameId = window.requestAnimationFrame(scrollToTarget)
+    return () => window.cancelAnimationFrame(frameId)
+  }, [hash, locationKey])
 
   return (
     <div className={`app-shell${isLanding ? ' landing-shell' : ''}${isAdmin ? ' admin-site' : ''}`}>

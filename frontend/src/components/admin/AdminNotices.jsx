@@ -207,29 +207,31 @@ export function AdminNotices({ isSuperAdmin }) {
             </>
           )}
         </fieldset>
-        <label>
-          Subject
-          <input
-            value={subject}
-            onChange={(event) => setSubject(event.target.value)}
-            maxLength={150}
-            required
-          />
-        </label>
-        <label>
-          Message
-          <textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            maxLength={2000}
-            rows={4}
-            required
-          />
-        </label>
-        <div className="admin-actions">
-          <button type="submit" disabled={busy || !recipient || !subject.trim() || !body.trim()}>
-            {busy ? 'Sending…' : 'Send notice'}
-          </button>
+        <div className="admin-notice-fields">
+          <label>
+            Subject
+            <input
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+              maxLength={150}
+              required
+            />
+          </label>
+          <label>
+            Message
+            <textarea
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              maxLength={2000}
+              rows={4}
+              required
+            />
+          </label>
+          <div className="admin-actions">
+            <button type="submit" disabled={busy || !recipient || !subject.trim() || !body.trim()}>
+              {busy ? 'Sending…' : 'Send notice'}
+            </button>
+          </div>
         </div>
       </form>
 

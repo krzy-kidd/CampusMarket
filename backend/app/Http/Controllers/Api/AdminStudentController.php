@@ -19,6 +19,7 @@ use App\Support\AdminAuditLogger;
 use App\Support\AdminNotifier;
 use App\Support\SqlFile;
 use App\Support\TransactionActivity;
+use App\Support\UserRiskAssessor;
 use App\Support\UserSessions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -47,8 +48,10 @@ class AdminStudentController extends Controller
             ->orderBy('first_name')
             ->paginate(20, ['id', 'first_name', 'last_name', 'email', 'account_status', 'email_verified_at', 'created_at', 'profile_photo_path']);
 
-        $students->getCollection()->each(function (User $student): void {
+        $risks = UserRiskAssessor::assessMany($students->getCollection());
+        $students->getCollection()->each(function (User $student) use ($risks): void {
             $student->setAttribute('profile_photo_url', $student->profilePhotoUrl());
+            $student->setAttribute('risk', $risks[(int) $student->id] ?? null);
         });
 
         return response()->json($students);

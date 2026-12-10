@@ -195,7 +195,6 @@
   margin: 0.35rem 0 0;
 }
 
-.marketplace-sidebar .campus-pickup-directory,
 .marketplace-sidebar .saved-search-toolbar,
 .marketplace-sidebar .marketplace-filters {
   background: var(--neo-paper, #fffdf7);
@@ -214,22 +213,6 @@
 .marketplace-sidebar .marketplace-filter-actions > * { flex: 1 1 100%; }
 .marketplace-sidebar .marketplace-filter-search .ui-input { min-height: 2.8rem; }
 
-.marketplace-sidebar .campus-pickup-directory summary {
-  color: var(--neo-ink, #211b1b);
-  font-size: 0.88rem;
-  line-height: 1.4;
-}
-
-.marketplace-sidebar .campus-pickup-directory > div {
-  grid-template-columns: minmax(0, 1fr);
-  margin-top: 0.8rem;
-}
-
-.marketplace-sidebar .campus-pickup-directory article {
-  border: 1px solid #c9c1b5;
-  border-radius: 0.25rem;
-}
-
 .marketplace-sidebar .saved-search-toolbar > div {
   align-items: flex-start;
   flex-direction: column;
@@ -239,6 +222,57 @@
 
 .marketplace-results {
   min-width: 0;
+}
+
+.marketplace-results > .campus-pickup-directory {
+  background: var(--neo-paper, #fffdf7);
+  border: 1.5px solid #bdb4a8;
+  border-radius: 0.35rem;
+  box-shadow: none;
+  margin: 0 0 0.9rem;
+  padding: 0.9rem;
+}
+
+.marketplace-results > .campus-pickup-directory summary {
+  color: var(--neo-ink, #211b1b);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.marketplace-results > .campus-pickup-directory article {
+  border: 1px solid #c9c1b5;
+  border-radius: 0.25rem;
+}
+
+/* Lay the pickup spots out as one horizontal, scrollable row at every width,
+   so the section stays compact instead of becoming a tall vertical stack. */
+.marketplace-results > .campus-pickup-directory .campus-pickup-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.65rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.marketplace-results > .campus-pickup-directory .campus-pickup-list article {
+  flex: 0 0 clamp(210px, 24vw, 270px);
+  scroll-snap-align: start;
+}
+
+.marketplace-results > .campus-pickup-directory .campus-pickup-list::-webkit-scrollbar {
+  height: 8px;
+}
+
+.marketplace-results > .campus-pickup-directory .campus-pickup-list::-webkit-scrollbar-thumb {
+  background: #c9c1b5;
+  border-radius: 999px;
+}
+
+.marketplace-results > .campus-pickup-directory .campus-pickup-list::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .marketplace-active-filters {
