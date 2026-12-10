@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo.jsx'
 import { Button, Card, FormField, SelectInput, TextInput } from '../components/ui.jsx'
+import BlurText from '../components/reactbits/BlurText/BlurText.jsx'
+import CursorGrid from '../components/reactbits/CursorGrid/CursorGrid.jsx'
 import campusPhoto from '../assets/images/images (1).jpg'
 import api from '../lib/api.js'
 import { ensureCsrfCookie, getErrorMessage } from '../lib/http.js'
@@ -80,7 +82,7 @@ function AuthLayout({ children }) {
         </div>
         <div className="auth-promo-copy">
           <p>WMSU STUDENT MARKETPLACE</p>
-          <h2>Your campus.<br />Your community.</h2>
+          <h2><BlurText text="Your campus." /><br /><BlurText text="Your community." stepDelay={70} /></h2>
           <span>Find useful things, pass them on, and connect with fellow WMSU students.</span>
         </div>
         <div className="auth-promo-note">
@@ -88,6 +90,20 @@ function AuthLayout({ children }) {
           <span>Student email and annual COR verification help keep the community focused on WMSU.</span>
         </div>
         <img className="auth-promo-background" src={campusPhoto} alt="" aria-hidden="true" />
+        <CursorGrid
+          className="auth-promo-grid"
+          cellSize={56}
+          color="#ffffff"
+          highlight="area"
+          gridStyle="lines"
+          radius={150}
+          holdTime={500}
+          fadeDuration={900}
+          fillOpacity={0.16}
+          gridOpacity={0.1}
+          spotlight={0.4}
+          clickPulse
+        />
       </aside>
       <div className="auth-form-panel">{children}</div>
     </main>

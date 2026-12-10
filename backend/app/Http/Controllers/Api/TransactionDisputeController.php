@@ -9,6 +9,7 @@ use App\Support\SqlFile;
 use App\Support\TransactionAccess;
 use App\Support\TransactionActivity;
 use App\Support\TransactionPresenter;
+use App\Support\UploadedImageGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,9 @@ class TransactionDisputeController extends Controller
             'description' => ['required', 'string', 'min:10', 'max:5000'],
             'evidence' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ]);
+        if (isset($validated['evidence']) && $validated['evidence'] !== null) {
+            UploadedImageGuard::ensureWithinPixelLimits($validated['evidence'], 'evidence');
+        }
 
         $evidencePath = null;
         try {

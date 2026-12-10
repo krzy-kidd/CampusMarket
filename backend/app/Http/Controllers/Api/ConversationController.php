@@ -8,6 +8,7 @@ use App\Models\Listing;
 use App\Models\Message;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\CursorGuard;
 use App\Support\SqlFile;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,8 @@ class ConversationController extends Controller
     {
         $user = $request->user();
         $this->ensureActiveAccount($user->account_status);
-        $validated = $request->validate(['cursor' => ['nullable', 'string']]);
+        $validated = $request->validate(['cursor' => ['nullable', 'string', 'max:512']]);
+        CursorGuard::ensureValid($validated['cursor'] ?? null, ['updated_at', 'id']);
 
         $conversations = Conversation::query()
             ->where(fn (Builder $query) => $query
@@ -325,7 +327,8 @@ class ConversationController extends Controller
         $this->ensureActiveAccount($user->account_status);
         $this->ensureParticipant($conversation, $user->id);
 
-        $validated = $request->validate(['cursor' => ['required', 'string']]);
+        $validated = $request->validate(['cursor' => ['required', 'string', 'max:512']]);
+        CursorGuard::ensureValid($validated['cursor'], ['id']);
         $messages = $conversation->messages()
             ->orderByDesc('id')
             ->cursorPaginate(

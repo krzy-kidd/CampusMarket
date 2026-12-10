@@ -90,6 +90,8 @@ erDiagram
     admins ||--o{ platform_settings : "updates"
 ```
 
+Rendered EER diagram (printable deliverable): ![RECREO Extended ER Diagram](recreo_eerd.svg)
+
 ### Cardinality Summary
 
 - `users (1) — (0..1) admins`: Optional subtype for administrative accounts.
@@ -259,7 +261,7 @@ Stores one COR verification status record per student per academic year (`verifi
 ## 6. Physical Database Implementation, SQL Queries & Security
 
 ### 6.1 Integrity Constraints, Triggers, Indexes & Views
-- **DDL Constraints:** Every table defines `PRIMARY KEY`, explicit `FOREIGN KEY` constraints (`RESTRICT`, `CASCADE`, or `SET NULL` as domain-appropriate), `UNIQUE` constraints, `NOT NULL`, `DEFAULT`, and `CHECK` constraints (`academic_years_date_order_check`, `listings_price_positive_check`, `listings_condition_rating_check`, `listings_quantity_status_check`, `transactions_agreed_price_positive_check`, `transactions_distinct_participants_check`, `user_blocks_no_self_check`, `reviews_rating_range_check`, `reviews_distinct_participants_check`).
+- **DDL Constraints:** Every table defines `PRIMARY KEY`, explicit `FOREIGN KEY` constraints (`RESTRICT`, `CASCADE`, or `SET NULL` as domain-appropriate) — including the composite FK `listings_subcategory_category_foreign (subcategory_id, category_id)` that guarantees a listing's subcategory belongs to its category at the database level — `UNIQUE` constraints, `NOT NULL`, `DEFAULT`, and `CHECK` constraints (`academic_years_date_order_check`, `listings_price_positive_check`, `listings_condition_rating_check`, `listings_quantity_status_check`, `transactions_agreed_price_positive_check`, `transactions_distinct_participants_check`, `user_blocks_no_self_check`, `reviews_rating_range_check`, `reviews_distinct_participants_check`).
 - **Database Triggers (12 triggers):** Enforce academic year non-overlap (`academic_years_no_overlap_insert/update`), conversation participant integrity, message sender membership, listing bounds, review bounds, and strict transaction state-machine transitions (`transactions_validate_claim_insert/update`).
 - **Composite Indexes:** Added across hot filter and cursor-pagination paths (e.g., `listings_category_id_listing_status_index`, `transactions_buyer_updated_id_index`, `notifications_user_id_created_at_id_index`, `messages_conversation_unread_idx`).
 

@@ -615,3 +615,30 @@ test('super admin categories section loads subcategories and review moderation r
   await navigation.getByRole('button', { name: 'Review moderation' }).click()
   await expect(page.getByText('Smooth meetup on campus.')).toBeVisible()
 })
+
+test('landing, auth, and marketplace pages render without uncaught runtime errors', async ({ page }) => {
+  const pageErrors = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } }))
+  await page.route('**/api/academic-catalog', (route) => route.fulfill({ json: { colleges: [] } }))
+  await page.route('**/api/categories', (route) => route.fulfill({ json: { categories: [], subcategories: [], popular_categories: [] } }))
+  await page.route('**/api/campus-locations', (route) => route.fulfill({ json: { campus_locations: [] } }))
+  await page.route('**/api/listings*', (route) => route.fulfill({
+    json: { listings: [], pagination: { current_page: 1, last_page: 1, total: 0, from: 0, to: 0 } },
+  }))
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /buy and sell within your campus community/i })).toBeVisible()
+
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: /sign in/i })).toBeVisible()
+
+  await page.goto('/register')
+  await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible()
+
+  await page.goto('/marketplace')
+  await expect(page.getByRole('heading', { name: /find your next campus essential/i })).toBeVisible()
+
+  expect(pageErrors).toEqual([])
+})

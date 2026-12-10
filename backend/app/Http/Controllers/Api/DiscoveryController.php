@@ -17,6 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class DiscoveryController extends Controller
 {
+    private const MAX_SAVED_SEARCHES_PER_USER = 25;
+
+    private const MAX_FAVORITES_PER_USER = 500;
+
     public function recommendations(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -112,15 +116,22 @@ class DiscoveryController extends Controller
 
     public function addFavorite(Request $request, Listing $listing): JsonResponse
     {
-        abort_if((bool) SqlFile::select('users/is_blocked_by_viewer_or_target', [
-            'viewer_blocker_id' => $request->user()->id,
-            'target_user_id' => $listing->seller_id,
-            'target_blocker_id' => $listing->seller_id,
-            'viewer_blocked_id' => $request->user()->id,
-        ])[0]->is_blocked, 404, 'This listing is unavailable.');
+        abort_if(! $request->user()->hasVerifiedEmail(), 403, 'Verify your WMSU email address before saving listings.');
+        abort_if(
+            (bool) SqlFile::select('users/is_blocked_by_viewer_or_target', [
+                'viewer_blocker_id' => $request->user()->id,
+                'target_user_id' => $listing->seller_id,
+                'target_blocker_id' => $listing->seller_id,
+                'viewer_blocked_id' => $request->user()->id,
+            ])[0]->is_blocked, 404, 'This listing is unavailable.');
         abort_if((int) $listing->seller_id === (int) $request->user()->id, 403, 'You cannot save your own listing.');
         abort_unless($listing->listing_status === 'available', 409, 'Only available listings can be saved.');
         abort_unless($listing->seller?->isVerifiedForCurrentAcademicYear(), 409, 'Only listings from currently verified students can be saved.');
+        $favoriteCount = (int) SqlFile::select('discovery/count_favorites', [
+            'user_id' => $request->user()->id,
+        ])[0]->favorite_count;
+        abort_if($favoriteCount >= self::MAX_FAVORITES_PER_USER, 422, 'You have reached the maximum number of saved listings. Remove one before saving another.');
+
         SqlFile::execute('discovery/insert_favorite', [
             'user_id' => $request->user()->id,
             'listing_id' => $listing->id,
@@ -152,6 +163,8 @@ class DiscoveryController extends Controller
 
     public function storeSavedSearch(Request $request): JsonResponse
     {
+        abort_if(! $request->user()->hasVerifiedEmail(), 403, 'Verify your WMSU email address before saving searches.');
+
         $request->merge([
             'name' => is_string($request->input('name')) ? trim($request->input('name')) : $request->input('name'),
             'search_term' => is_string($request->input('search_term')) ? trim($request->input('search_term')) : $request->input('search_term'),
@@ -189,6 +202,11 @@ class DiscoveryController extends Controller
 
         try {
             $savedSearch = DB::transaction(function () use ($userId, $validated, $now): object {
+                $savedSearchCount = (int) SqlFile::select('discovery/count_saved_searches', [
+                    'user_id' => $userId,
+                ])[0]->saved_search_count;
+                abort_if($savedSearchCount >= self::MAX_SAVED_SEARCHES_PER_USER, 422, 'You have reached the maximum number of saved searches. Delete one before saving another.');
+
                 abort_if(
                     SqlFile::select('discovery/find_saved_search_name', [
                         'user_id' => $userId,

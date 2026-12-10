@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\User;
+use App\Support\CursorGuard;
 use App\Support\SqlFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,8 @@ class NotificationController extends Controller
     {
         $user = $request->user();
         $this->ensureActiveAccount($user);
-        $validated = $request->validate(['cursor' => ['nullable', 'string']]);
+        $validated = $request->validate(['cursor' => ['nullable', 'string', 'max:512']]);
+        CursorGuard::ensureValid($validated['cursor'] ?? null, ['created_at', 'id']);
         $cursor = Cursor::fromEncoded($validated['cursor'] ?? null);
         $cursorCreatedAt = $cursor?->parameter('created_at') ?? '1970-01-01 00:00:00';
         $cursorId = $cursor?->parameter('id') ?? 0;

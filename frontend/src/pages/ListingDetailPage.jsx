@@ -189,7 +189,7 @@ export function ListingDetailPage() {
 
   return (
     <main className="marketplace-shell">
-      <p><Link className="text-link" to="/marketplace">← Marketplace</Link></p>
+      <p className="listing-breadcrumb"><Link className="text-link" to="/marketplace">← Marketplace</Link></p>
       <article className="listing-detail">
         <div className="listing-gallery">
           {listing.images.length ? listing.images.map((image) => (
@@ -224,7 +224,7 @@ export function ListingDetailPage() {
                 ? <img src={listing.seller.profile_photo_url} alt="" />
                 : <span aria-hidden="true">{listing.seller.first_name?.charAt(0) || '?'}</span>}
             </Link>
-            <Link to={`/sellers/${listing.seller.id}`}><strong>{listing.seller.first_name} {listing.seller.last_name}</strong></Link>
+            <Link className="seller-summary-name" to={`/sellers/${listing.seller.id}`}><strong>{listing.seller.first_name} {listing.seller.last_name}</strong></Link>
             {listing.seller.is_verified && <Badge variant="success">Verified WMSU student</Badge>}
             <RatingSummary seller={listing.seller} />
           </div>
@@ -269,7 +269,7 @@ export function ListingDetailPage() {
                   <Button type="submit" disabled={sendingMessage || !messageText.trim()}>
                     {sendingMessage ? 'Opening conversation…' : 'Message seller'}
                   </Button>
-                  <Button variant="ghost" onClick={() => setReportOpen(true)}>Report listing</Button>
+                  <Button variant="ghost" className="listing-report-button" onClick={() => setReportOpen(true)}>Report listing</Button>
                 </form>
                 <Modal
                   open={purchaseOpen}

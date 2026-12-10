@@ -1,0 +1,40 @@
+.border-beam {
+  border-radius: inherit;
+  inset: 0;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  overflow: hidden;
+  padding: 1.5px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.border-beam::before {
+  animation: border-beam-travel var(--beam-duration, 12s) linear infinite;
+  animation-delay: var(--beam-delay, 0s);
+  aspect-ratio: 1;
+  background: linear-gradient(to left, var(--beam-from, #ff7796), var(--beam-to, #ffda58));
+  content: '';
+  offset-anchor: 90% 50%;
+  offset-path: rect(0 auto auto 0 round 12px);
+  position: absolute;
+  width: var(--beam-size, 180px);
+}
+
+@keyframes border-beam-travel {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam {
+    display: none;
+  }
+}

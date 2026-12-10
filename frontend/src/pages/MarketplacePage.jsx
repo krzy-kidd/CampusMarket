@@ -5,6 +5,7 @@ import { Button } from '../components/ui.jsx'
 import ListingCard from '../components/marketplace/ListingCard.jsx'
 import MarketplaceFilters from '../components/marketplace/MarketplaceFilters.jsx'
 import SpotlightCard from '../components/reactbits/SpotlightCard/SpotlightCard.jsx'
+import BlurText from '../components/reactbits/BlurText/BlurText.jsx'
 import { CONDITION_LABELS, formatPrice, getMarketplaceFilters } from '../components/marketplace/marketplaceUtils.js'
 import './MarketplacePage.css'
 import api, { getCachedGet } from '../lib/api.js'
@@ -361,7 +362,7 @@ export function MarketplacePage() {
       <section className="marketplace-heading">
         <div>
           <p className="eyebrow">WMSU student marketplace</p>
-          <h1>Find your next campus essential.</h1>
+          <h1><BlurText text="Find your next campus essential." /></h1>
           <p>Good finds, fair fixed prices, and a campus community you know.</p>
         </div>
         <div className="marketplace-heading-actions">

@@ -1,0 +1,40 @@
+.click-spark {
+  display: inline-block;
+  position: relative;
+}
+
+.click-spark__burst {
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  position: absolute;
+}
+
+.click-spark__line {
+  animation: click-spark-fly var(--spark-duration, 500ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  border-radius: 999px;
+  display: block;
+  height: 2px;
+  opacity: 1;
+  position: absolute;
+  transform-origin: left center;
+  will-change: opacity, transform;
+}
+
+@keyframes click-spark-fly {
+  from {
+    opacity: 1;
+    transform: rotate(var(--spark-angle, 0deg)) translateX(4px) scaleX(0.4);
+  }
+
+  to {
+    opacity: 0;
+    transform: rotate(var(--spark-angle, 0deg)) translateX(var(--spark-radius, 18px)) scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .click-spark__line {
+    display: none;
+  }
+}

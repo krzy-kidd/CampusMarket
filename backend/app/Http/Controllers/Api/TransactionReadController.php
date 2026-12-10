@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
+use App\Support\CursorGuard;
 use App\Support\SqlFile;
 use App\Support\TransactionAccess;
 use App\Support\TransactionPresenter;
@@ -17,7 +18,8 @@ class TransactionReadController extends Controller
     {
         $user = $request->user();
         TransactionAccess::ensureActiveAccount($user);
-        $validated = $request->validate(['cursor' => ['nullable', 'string']]);
+        $validated = $request->validate(['cursor' => ['nullable', 'string', 'max:512']]);
+        CursorGuard::ensureValid($validated['cursor'] ?? null, ['updated_at', 'id']);
         $transactions = Transaction::query()
             ->where(fn (Builder $query) => $query
                 ->where('buyer_id', $user->id)

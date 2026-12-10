@@ -166,6 +166,10 @@ to move subcategories to their own table while preserving listing references.
 For an existing listings table, back it up and run
 `backend/database/sql/migrations/add_listing_quantity.sql` once to add stock
 counts; existing sold listings are set to zero remaining units.
+For an existing listings table, back it up and run
+`backend/database/sql/migrations/add_listing_subcategory_category_fk.sql`
+once to enforce that each listing's subcategory belongs to its category
+(fresh installs already include this in `mysql_schema.sql`).
 
 ## Authentication and student verification (Phase 3)
 

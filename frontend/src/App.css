@@ -471,7 +471,7 @@ h1 {
   padding: 1.35rem;
 }
 
-.landing-step > span {
+.landing-step > span:not(.border-beam) {
   align-items: center;
   background: var(--landing-tint);
   border-radius: 50%;
@@ -2280,6 +2280,11 @@ h1 {
   color: var(--color-danger);
 }
 
+.listing-breadcrumb {
+  font-size: 0.85rem;
+  margin: 0;
+}
+
 .listing-detail {
   align-items: start;
   background: var(--surface);
@@ -2293,26 +2298,34 @@ h1 {
 }
 
 .listing-gallery {
+  align-content: start;
+  align-items: start;
   display: grid;
   gap: 0.75rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
 .listing-gallery img {
   aspect-ratio: 4 / 3;
-  background: var(--color-background);
-  border-radius: 0.65rem;
+  background: #fff;
+  display: block;
   object-fit: contain;
   width: 100%;
 }
 
+.listing-gallery > :only-child img {
+  aspect-ratio: 1 / 1;
+}
+
 .listing-gallery-image-button {
-  background: transparent;
-  border: 0;
-  border-radius: 0.65rem;
+  background: #fff;
+  border: 2px solid var(--neo-ink, #211b1b);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm, 2px 2px 0 #211b1b);
   cursor: zoom-in;
   display: block;
   min-width: 0;
+  overflow: hidden;
   padding: 0;
 }
 
@@ -2365,6 +2378,12 @@ h1 {
   font-size: 1.5rem;
 }
 
+@media (max-width: 860px) {
+  .listing-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .listing-description {
   color: var(--ink);
   line-height: 1.7;
@@ -2380,6 +2399,21 @@ h1 {
   gap: 0.65rem;
   margin-top: 1.5rem;
   padding-top: 1rem;
+}
+
+.seller-summary-name {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.seller-summary-name:hover {
+  color: var(--color-crimson-700);
+  text-decoration: underline;
+}
+
+.seller-summary .seller-rating-empty {
+  font-size: 0.8rem;
 }
 
 .seller-summary-avatar,
@@ -2551,6 +2585,11 @@ h1 {
   min-width: 0;
   padding: 0;
   width: 100%;
+}
+
+.listing-form .preview-readonly-controls {
+  display: grid;
+  gap: 1rem;
 }
 
 .existing-images {
@@ -2989,7 +3028,6 @@ h1 {
 .landing-safety-points li {
   background: #fff;
   border: 1px solid #ead8dc;
-  border-left: 3px solid var(--landing-primary);
   border-radius: 0.75rem;
   display: grid;
   gap: 0.15rem 0.6rem;
@@ -3134,6 +3172,14 @@ h1 {
   position: absolute;
   width: 100%;
   z-index: 0;
+}
+
+.auth-promo .auth-promo-grid {
+  border-radius: inherit;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
 }
 
 .auth-promo-brand {
@@ -3338,7 +3384,6 @@ h1 {
 .trust-warning {
   background: #fff8e1;
   border: 1px solid #d9a400;
-  border-left: 4px solid #d9a400;
   border-radius: 0.65rem;
   margin: 1rem 0;
   padding: 0.9rem 1rem;
@@ -3347,7 +3392,6 @@ h1 {
 .trust-warning.is-high {
   background: #fff1f0;
   border-color: #c62828;
-  border-left-color: #c62828;
 }
 
 .trust-warning.is-compact {
@@ -3569,7 +3613,7 @@ h1 {
 }
 
 .auth-password-control .ui-input {
-  padding-right: 3rem;
+  padding-right: 3.4rem;
 }
 
 .auth-password-toggle {
@@ -3580,13 +3624,13 @@ h1 {
   color: var(--color-muted);
   cursor: pointer;
   display: inline-flex;
-  height: 2.25rem;
+  height: 2.75rem;
   justify-content: center;
   position: absolute;
   right: 0.4rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 2.25rem;
+  width: 2.75rem;
 }
 
 .auth-password-toggle:hover {
@@ -3848,7 +3892,7 @@ h1 {
   }
 
   .landing-home .landing-hero-copy h1 {
-    font-size: clamp(2.3rem, 12vw, 3.1rem);
+    font-size: clamp(2rem, 10vw, 2.5rem);
   }
 
   .landing-campus-visual {
@@ -4123,9 +4167,10 @@ h1 {
 }
 
 .listing-purchase-action {
-  background: #f5f8f6;
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
+  background: var(--neo-paper, #fffdf7);
+  border: 2px solid var(--neo-ink, #211b1b);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm, 2px 2px 0 #211b1b);
   display: grid;
   gap: 0.65rem;
   margin-top: 1.25rem;
@@ -4150,6 +4195,20 @@ h1 {
   color: var(--muted);
   line-height: 1.5;
   margin: 0;
+}
+
+.listing-message-form .listing-report-button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  justify-self: start;
+}
+
+.listing-message-form .listing-report-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-crimson-700);
 }
 
 .messages-shell {
@@ -4998,4 +5057,65 @@ h1 {
 
 .listing-card.spotlight-card:hover {
   box-shadow: var(--shadow-md);
+}
+
+/* Lively marketplace cards: gentle lift and image drift on hover. */
+.listing-card.spotlight-card {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.listing-card.spotlight-card:hover {
+  transform: translateY(-3px);
+}
+
+.listing-card .listing-card-image img {
+  transition: transform 0.35s ease;
+}
+
+.listing-card:hover .listing-card-image img {
+  transform: scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listing-card.spotlight-card,
+  .listing-card .listing-card-image img {
+    transition: none;
+  }
+
+  .listing-card.spotlight-card:hover,
+  .listing-card:hover .listing-card-image img {
+    transform: none;
+  }
+}
+
+/* Route-change transition: a short rise + fade. Fill-mode backwards leaves no
+   lingering transform afterwards; during the 0.32s animation the wrapper's
+   transform makes it the containing block for fixed descendants, which is
+   harmless here because modals only open from user interaction after mount. */
+.route-transition {
+  animation: route-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-transition {
+    animation: none;
+  }
+}
+
+/* Touch targets: keep header controls and auth links at least 44px tall. */
+@media (max-width: 860px) {
+  .site-header a,
+  .site-header button,
+  .auth-card a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 2.75rem;
+  }
 }

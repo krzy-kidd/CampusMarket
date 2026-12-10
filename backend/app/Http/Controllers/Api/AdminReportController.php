@@ -255,7 +255,7 @@ class AdminReportController extends Controller
         );
         Cache::forget(ListingController::POPULAR_CATEGORIES_CACHE_KEY);
 
-        return response()->json(['report' => $report->fresh()]);
+        return response()->json(['report' => $report]);
     }
 
     public function deleteReportedListingContent(Request $request, Report $report): JsonResponse

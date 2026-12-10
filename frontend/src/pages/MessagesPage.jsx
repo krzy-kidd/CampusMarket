@@ -246,7 +246,7 @@ function MessageThreadPage() {
 
   useEffect(() => {
     if (!shouldScrollToBottom.current) return
-    messagesEndRef.current?.scrollIntoView({ block: 'end' })
+    messagesEndRef.current?.scrollIntoView({ behavior: 'instant', block: 'end' })
     shouldScrollToBottom.current = false
   }, [messages])
 

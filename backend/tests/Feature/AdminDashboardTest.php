@@ -429,6 +429,43 @@ class AdminDashboardTest extends TestCase
         $this->assertGreaterThanOrEqual(4, $this->getJson('/api/auth/admin/audit-logs')->assertOk()->json('total'));
     }
 
+    public function test_super_admin_catalog_updates_return_validation_errors_instead_of_server_errors(): void
+    {
+        $admin = $this->createAdmin('super_admin');
+        $this->actingAs($admin);
+
+        $year = $this->postJson('/api/auth/admin/academic-years', [
+            'academic_year' => '2025-2026',
+            'start_date' => '2025-07-01',
+            'end_date' => '2026-06-30',
+        ])->assertCreated()->json('academic_year');
+
+        // Moving only the start date past the existing end date must be a
+        // validation error, not a database check-constraint failure.
+        $this->patchJson('/api/auth/admin/academic-years/'.$year['id'], [
+            'start_date' => '2026-07-01',
+        ])->assertUnprocessable()->assertJsonValidationErrors('end_date');
+
+        $first = $this->postJson('/api/auth/admin/categories', ['category_name' => 'Books'])
+            ->assertCreated()->json('category');
+        $second = $this->postJson('/api/auth/admin/categories', ['category_name' => 'Supplies'])
+            ->assertCreated()->json('category');
+        $child = $this->postJson('/api/auth/admin/subcategories', [
+            'category_id' => $first['id'],
+            'subcategory_name' => 'Engineering',
+        ])->assertCreated()->json('subcategory');
+        $this->postJson('/api/auth/admin/subcategories', [
+            'category_id' => $second['id'],
+            'subcategory_name' => 'Engineering',
+        ])->assertCreated();
+
+        // A category-only move into a category that already has the same
+        // subcategory name must be a validation error, not a unique-key 500.
+        $this->patchJson('/api/auth/admin/subcategories/'.$child['id'], [
+            'category_id' => $second['id'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('subcategory_name');
+    }
+
     public function test_super_admin_can_manage_students_reports_and_admin_accounts(): void
     {
         $admin = $this->createAdmin('super_admin');

@@ -114,6 +114,7 @@ function App() {
       <SessionHeartbeat />
       <ErrorBoundary resetKey={pathname}>
         <Suspense fallback={<PageLoading />}>
+        <div className="route-transition" key={pathname}>
         <Routes>
           <Route element={<RequireAccount studentOnly allowGuest allowAdminPreview />}>
             <Route path="/marketplace" element={<MarketplacePage />} />
@@ -155,6 +156,7 @@ function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </div>
         </Suspense>
       </ErrorBoundary>
       <footer className={`site-footer${isLanding ? ' landing-footer' : ''}`}>

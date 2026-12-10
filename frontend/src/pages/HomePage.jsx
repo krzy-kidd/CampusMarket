@@ -1,11 +1,22 @@
 import { Link, useOutletContext } from 'react-router-dom'
 import BrandLogo from '../components/BrandLogo.jsx'
-import { Badge, Button, Card } from '../components/ui.jsx'
+import { Badge, Button } from '../components/ui.jsx'
 import campusPhoto from '../assets/images/images-16.jpg'
 import Aurora from '../components/reactbits/Aurora/Aurora.jsx'
 import SpotlightCard from '../components/reactbits/SpotlightCard/SpotlightCard.jsx'
 import ShinyText from '../components/reactbits/ShinyText/ShinyText.jsx'
 import Magnet from '../components/reactbits/Magnet/Magnet.jsx'
+import DotPattern from '../components/reactbits/DotPattern/DotPattern.jsx'
+import AnimatedGradientText from '../components/reactbits/AnimatedGradientText/AnimatedGradientText.jsx'
+import Marquee from '../components/reactbits/Marquee/Marquee.jsx'
+import BorderBeam from '../components/reactbits/BorderBeam/BorderBeam.jsx'
+import { BentoCard, BentoGrid } from '../components/reactbits/BentoGrid/BentoGrid.jsx'
+import ScrollReveal from '../components/reactbits/ScrollReveal/ScrollReveal.jsx'
+import BlurText from '../components/reactbits/BlurText/BlurText.jsx'
+import RotatingText from '../components/reactbits/RotatingText/RotatingText.jsx'
+import ClickSpark from '../components/reactbits/ClickSpark/ClickSpark.jsx'
+import Noise from '../components/reactbits/Noise/Noise.jsx'
+import '../styles/magic-landing.css'
 
 export default function HomePage() {
   const { adminPreview = false } = useOutletContext() || {}
@@ -18,6 +29,7 @@ export default function HomePage() {
         </p>
       )}
       <section className="landing-hero">
+        <DotPattern className="landing-hero-dots" radius={1.1} width={20} height={20} />
         <Aurora
           className="landing-hero-aurora"
           colorStops={['#ff7796', '#ffda58', '#a9e4fb']}
@@ -34,18 +46,35 @@ export default function HomePage() {
             <Badge variant="danger" className="landing-label">
               <ShinyText text="WMSU STUDENT MARKETPLACE" color="#ffffff" shineColor="#ffe3e9" speed={3} />
             </Badge>
-            <h1>Buy and Sell Within Your <span>Campus Community.</span></h1>
+            <h1>Buy and Sell Within Your <AnimatedGradientText speed={9}>Campus Community.</AnimatedGradientText></h1>
             <p>
-              Discover affordable student essentials and sell items you no
-              longer need—all with verified WMSU students.
+              Discover affordable{' '}
+              <RotatingText
+                words={['textbooks', 'chargers', 'notebooks', 'dorm essentials', 'uniforms']}
+              />{' '}
+              and sell items you no longer need—all with verified WMSU students.
             </p>
             <div className="landing-actions">
-              <Button to="/marketplace">Browse marketplace <span aria-hidden="true">→</span></Button>
-              {!adminPreview && <Button to="/register" variant="secondary">Create account</Button>}
+              <ClickSpark sparkColor="#a71930" sparkRadius={20}>
+                <Button to="/marketplace">Browse marketplace <span aria-hidden="true">→</span></Button>
+              </ClickSpark>
+              {!adminPreview && (
+                <ClickSpark sparkColor="#d9822b" sparkRadius={20}>
+                  <Button to="/register" variant="secondary">Create account</Button>
+                </ClickSpark>
+              )}
             </div>
           </div>
           <div className="landing-campus-visual" aria-hidden="true">
-            <img className="landing-campus-image" src={campusPhoto} alt="" />
+            <img className="landing-campus-image" src={campusPhoto} alt="" width="678" height="452" />
+            <BorderBeam size={190} duration={16} delay={4} colorFrom="#ff7796" colorTo="#ffda58" />
+            <span className="landing-chip landing-chip--verified">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 10.5 8.2 14.5 16 6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Verified students
+            </span>
+            <span className="landing-chip landing-chip--price">₱ Fixed prices</span>
             <div className="landing-campus-caption">
               <Magnet
                 wrapperClassName="landing-caption-magnet"
@@ -62,42 +91,59 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <section className="landing-proof-row" aria-label="Marketplace highlights">
+      <section className="landing-marquee-band" aria-label="Marketplace at a glance">
+        <Marquee speed={38} className="landing-marquee">
+          {[
+            'COR-verified sellers',
+            'Fixed prices',
+            'Campus meetups',
+            'WMSU students only',
+            'Buy · Sell · Connect',
+          ].map((item) => (
+            <span className="landing-marquee-item" key={item}>
+              {item}
+              <span className="landing-marquee-star" aria-hidden="true">✦</span>
+            </span>
+          ))}
+        </Marquee>
+      </section>
+      <ScrollReveal as="section" className="landing-proof-row" aria-label="Marketplace highlights">
         <div><span aria-hidden="true">✓</span><strong>Verified students</strong><small>A safer campus marketplace</small></div>
         <div><span aria-hidden="true">₱</span><strong>Fixed prices</strong><small>Clear and straightforward</small></div>
         <div><span aria-hidden="true">⌖</span><strong>Meet on campus</strong><small>Built around the WMSU community</small></div>
-      </section>
-      <section className="landing-section landing-about" aria-labelledby="about-heading">
+      </ScrollReveal>
+      <ScrollReveal as="section" className="landing-section landing-about" aria-labelledby="about-heading">
         <div className="landing-section-heading landing-about-heading" id="how-it-works">
           <p className="landing-eyebrow">About RECREO</p>
-          <h2 id="about-heading">A campus marketplace made for WMSU students.</h2>
+          <h2 id="about-heading"><BlurText text="A campus marketplace made for WMSU students." /></h2>
           <p className="landing-about-lede">
             RECREO connects verified WMSU students to buy and sell essentials at fixed prices,
             coordinate a public campus meetup, and confirm each handoff inside the transaction.
             Admins review reports and disputes, so both sides keep a record.
           </p>
         </div>
-        <div className="landing-steps">
-          <Card as="article" className="landing-step">
+        <BentoGrid className="landing-steps-bento">
+          <BentoCard as="article" className="landing-step landing-step--feature" span={5}>
+            <BorderBeam size={150} duration={14} colorFrom="#ff7796" colorTo="#ffda58" />
             <span>01</span>
             <h3>Verify your account</h3>
             <p>Sign up with your WMSU email and submit your COR for the current academic year.</p>
-          </Card>
-          <Card as="article" className="landing-step">
+          </BentoCard>
+          <BentoCard as="article" className="landing-step" span={3}>
             <span>02</span>
             <h3>Browse or list</h3>
             <p>Explore campus items, or publish a fixed-price listing after verification.</p>
-          </Card>
-          <Card as="article" className="landing-step">
+          </BentoCard>
+          <BentoCard as="article" className="landing-step" span={4}>
             <span>03</span>
             <h3>Find what you need</h3>
             <p>Discover books, school supplies, electronics, and more from the WMSU community.</p>
-          </Card>
-        </div>
+          </BentoCard>
+        </BentoGrid>
         <div className="landing-subsection" id="transaction-process">
           <div className="landing-section-heading">
             <p className="landing-eyebrow">Transactions</p>
-            <h2>How a deal works.</h2>
+            <h2><BlurText text="How a deal works." /></h2>
           </div>
           <ol className="landing-process-steps">
             <li className="landing-step">
@@ -133,11 +179,11 @@ export default function HomePage() {
             </ul>
           </div>
         </div>
-      </section>
-      <section className="landing-categories">
+      </ScrollReveal>
+      <ScrollReveal as="section" className="landing-categories">
         <div className="landing-section-heading" id="categories">
           <p className="landing-eyebrow">Explore</p>
-          <h2>Shop by category</h2>
+          <h2><BlurText text="Shop by category" /></h2>
         </div>
         <div className="landing-category-list">
           {[
@@ -166,8 +212,9 @@ export default function HomePage() {
           ))}
         </div>
         <Link className="landing-text-link" to="/marketplace">See the marketplace <span aria-hidden="true">→</span></Link>
-      </section>
-      <section className="landing-safety" aria-labelledby="landing-safety-heading">
+      </ScrollReveal>
+      <ScrollReveal as="section" className="landing-safety" aria-labelledby="landing-safety-heading">
+        <Noise className="landing-safety-noise" />
         <div className="landing-safety-inner">
           <div className="landing-safety-intro">
             <span className="landing-safety-icon" aria-hidden="true">
@@ -177,7 +224,7 @@ export default function HomePage() {
               </svg>
             </span>
             <p className="landing-eyebrow">Safety notice</p>
-            <h2 id="landing-safety-heading">Deal safely on campus</h2>
+            <h2 id="landing-safety-heading"><BlurText text="Deal safely on campus" /></h2>
             <p>
               RECREO connects WMSU students, but it is not a party to your transaction and does not
               process or guarantee payment.
@@ -202,7 +249,7 @@ export default function HomePage() {
             agreed payment method or meeting somewhere other than the agreed meetup point.
           </p>
         </div>
-      </section>
+      </ScrollReveal>
     </main>
   )
 }

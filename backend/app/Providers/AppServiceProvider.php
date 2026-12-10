@@ -47,5 +47,14 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(6)->by($email.'|'.$request->ip());
         });
+
+        // Aggregates across source IPs so rotating IPs cannot bypass the
+        // per-email+IP limit above; generous enough for legitimate sign-ins
+        // from several devices.
+        RateLimiter::for('login-account', function (Request $request): Limit {
+            $email = Str::lower(trim((string) $request->input('email')));
+
+            return Limit::perMinute(20)->by($email);
+        });
     }
 }

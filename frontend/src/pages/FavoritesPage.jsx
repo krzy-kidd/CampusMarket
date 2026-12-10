@@ -46,7 +46,7 @@ export default function FavoritesPage() {
     <main className="marketplace-shell favorites-shell">
       <section className="marketplace-heading">
         <div>
-          <p className="eyebrow">CampusTrade discovery</p>
+          <p className="eyebrow">RECREO discovery</p>
           <h1>Saved items</h1>
           <p>Listings you want to find again.</p>
         </div>

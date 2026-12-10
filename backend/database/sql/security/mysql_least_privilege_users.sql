@@ -35,3 +35,12 @@ FLUSH PRIVILEGES;
 -- Verify effective grants:
 -- SHOW GRANTS FOR 'recreo_app'@'localhost';
 -- SHOW GRANTS FOR 'recreo_reporter'@'localhost';
+
+-- 3. Optional LOCAL DEVELOPMENT ONLY: the PHPUnit harness rebuilds the
+--    isolated `recreo_test` schema (DDL included) on every run, so tests
+--    cannot run as the production least-privilege account above. On a local
+--    machine only, grant the app user full access to the test database:
+-- GRANT ALL PRIVILEGES ON recreo_test.* TO 'recreo_app'@'localhost';
+-- GRANT ALL PRIVILEGES ON recreo_test.* TO 'recreo_app'@'127.0.0.1';
+-- FLUSH PRIVILEGES;
+-- Do not apply this section in production.

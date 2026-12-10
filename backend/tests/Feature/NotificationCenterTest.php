@@ -211,4 +211,18 @@ class NotificationCenterTest extends TestCase
                 'available_listings' => 1,
             ]);
     }
+
+    public function test_malformed_pagination_cursor_is_a_validation_error_not_a_server_error(): void
+    {
+        $user = User::factory()->verified()->create();
+        $missingParameters = rtrim(strtr(base64_encode(json_encode(['_pointsToNextItems' => true])), '+/', '-_'), '=');
+
+        $this->actingAs($user)->getJson('/api/auth/notifications?cursor='.urlencode($missingParameters))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('cursor');
+
+        $this->actingAs($user)->getJson('/api/auth/notifications?cursor=not-a-cursor')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('cursor');
+    }
 }

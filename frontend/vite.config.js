@@ -14,6 +14,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react()],
     server: {
+      host: '127.0.0.1',
       proxy: {
         '/api': { target: apiTarget, changeOrigin: true },
         '/sanctum': { target: apiTarget, changeOrigin: true },

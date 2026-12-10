@@ -79,6 +79,14 @@
 html {
   font-family: var(--font-family-base);
   line-height: var(--line-height-body);
+  scrollbar-color: var(--color-crimson-600) transparent;
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {

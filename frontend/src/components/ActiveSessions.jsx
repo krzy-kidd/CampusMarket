@@ -28,6 +28,8 @@ function formatLastActive(value) {
 
 export default function ActiveSessions() {
   const [sessions, setSessions] = useState(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [sessionsAreStored, setSessionsAreStored] = useState(null)
   const [singleDevice, setSingleDevice] = useState(false)
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -44,12 +46,12 @@ export default function ActiveSessions() {
         setSessionsAreStored(Boolean(data.sessions_are_stored))
         setSingleDevice(Boolean(data.single_device_session))
       })
-      .catch((requestError) => {
-        if (active) setFeedback({ error: getErrorMessage(requestError), message: '' })
+      .catch(() => {
+        if (active) setLoadFailed(true)
       })
 
     return () => { active = false }
-  }, [])
+  }, [reloadKey])
 
   async function revoke(id) {
     setBusyId(id)
@@ -95,7 +97,14 @@ export default function ActiveSessions() {
         </div>
       </div>
       <p>These devices currently have an active session. Revoking one also clears its saved sign-in.</p>
-      {sessions === null ? (
+      {sessions === null && loadFailed ? (
+        <>
+          <p className="form-error" role="alert">Couldn’t load your signed-in devices. Check your connection and try again.</p>
+          <Button type="button" variant="secondary" onClick={() => { setLoadFailed(false); setReloadKey((key) => key + 1) }}>
+            Retry
+          </Button>
+        </>
+      ) : sessions === null ? (
         <p role="status">Loading devices…</p>
       ) : sessions.length === 0 ? (
         <p>You're not signed in anywhere else.</p>

@@ -38,7 +38,7 @@ class AdminManagementController extends Controller
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'ends_with:@'.config('campus.wmsu_email_domain'), 'unique:users,email'],
-            'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
+            'password' => ['required', 'confirmed', 'max:255', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
         ]);
 
         $admin = DB::transaction(function () use ($validated): Admin {
@@ -47,9 +47,8 @@ class AdminManagementController extends Controller
                 'last_name' => $validated['last_name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'account_status' => 'active',
             ]);
-            $user->forceFill(['email_verified_at' => now()])->save();
+            $user->forceFill(['email_verified_at' => now(), 'account_status' => 'active'])->save();
 
             return Admin::query()->create([
                 'user_id' => $user->id,

@@ -196,7 +196,7 @@ test('seller profile prevents duplicate report submissions while request is in f
   }))
   await page.route('**/api/auth/reports', async (route) => {
     postCount += 1
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    await new Promise((resolve) => setTimeout(resolve, 3000))
     return json(route, { message: 'Created' }, 201)
   })
 

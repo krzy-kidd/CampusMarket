@@ -62,6 +62,12 @@ class AdminCatalogController extends Controller
         ]);
         $startDate = $validated['start_date'] ?? $academicYear->start_date->toDateString();
         $endDate = $validated['end_date'] ?? $academicYear->end_date->toDateString();
+        if (strtotime((string) $endDate) < strtotime((string) $startDate)) {
+            return response()->json([
+                'message' => 'The end date must be on or after the start date.',
+                'errors' => ['end_date' => ['The end date must be on or after the start date.']],
+            ], 422);
+        }
         if ($this->hasOverlappingAcademicYear($startDate, $endDate, $academicYear->id)) {
             return response()->json([
                 'message' => 'The academic-year dates overlap an existing academic year.',
@@ -117,7 +123,7 @@ class AdminCatalogController extends Controller
         $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'category_created', 'category', $category->id);
 
-        return response()->json(['category' => $category], 201);
+        return response()->json(['category' => $category->loadCount(['subcategories', 'listings'])], 201);
     }
 
     public function updateCategory(Request $request, Category $category): JsonResponse
@@ -130,7 +136,7 @@ class AdminCatalogController extends Controller
         $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'category_updated', 'category', $category->id);
 
-        return response()->json(['category' => $category->fresh()]);
+        return response()->json(['category' => $category->fresh()?->loadCount(['subcategories', 'listings'])]);
     }
 
     public function destroyCategory(Request $request, Category $category): JsonResponse
@@ -155,7 +161,7 @@ class AdminCatalogController extends Controller
         $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'subcategory_created', 'subcategory', $subcategory->id);
 
-        return response()->json(['subcategory' => $subcategory], 201);
+        return response()->json(['subcategory' => $subcategory->loadCount('listings')], 201);
     }
 
     public function updateSubcategory(Request $request, Subcategory $subcategory): JsonResponse
@@ -165,11 +171,28 @@ class AdminCatalogController extends Controller
             'subcategory_name' => ['sometimes', 'required', 'string', 'max:150', Rule::unique('subcategories', 'subcategory_name')->where('category_id', $request->input('category_id', $subcategory->category_id))->ignore($subcategory->id)],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
         ]);
+
+        // The name rule above only runs when a name is sent; a category-only
+        // move can still collide with an existing name in the target category.
+        $effectiveCategoryId = $validated['category_id'] ?? $subcategory->category_id;
+        $effectiveName = $validated['subcategory_name'] ?? $subcategory->subcategory_name;
+        $nameTaken = Subcategory::query()
+            ->where('category_id', $effectiveCategoryId)
+            ->where('subcategory_name', $effectiveName)
+            ->whereKeyNot($subcategory->id)
+            ->exists();
+        if ($nameTaken) {
+            return response()->json([
+                'message' => 'That subcategory name already exists in the selected category.',
+                'errors' => ['subcategory_name' => ['That subcategory name already exists in the selected category.']],
+            ], 422);
+        }
+
         $subcategory->update($validated);
         $this->forgetCategoryCaches();
         AdminAuditLogger::record($request, 'subcategory_updated', 'subcategory', $subcategory->id);
 
-        return response()->json(['subcategory' => $subcategory->fresh()]);
+        return response()->json(['subcategory' => $subcategory->fresh()?->loadCount('listings')]);
     }
 
     public function destroySubcategory(Request $request, Subcategory $subcategory): JsonResponse

@@ -34,7 +34,7 @@ class BootstrapSuperAdmin extends Command
             'password_confirmation' => $passwordConfirmation,
         ], [
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'confirmed', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
+            'password' => ['required', 'confirmed', 'max:255', 'regex:/\A(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,}\z/'],
         ]);
 
         if ($validator->fails()) {
@@ -49,9 +49,8 @@ class BootstrapSuperAdmin extends Command
                 'last_name' => 'Administrator',
                 'email' => $email,
                 'password' => Hash::make($password),
-                'account_status' => 'active',
             ]);
-            $user->forceFill(['email_verified_at' => now()])->save();
+            $user->forceFill(['email_verified_at' => now(), 'account_status' => 'active'])->save();
 
             Admin::query()->create([
                 'user_id' => $user->id,

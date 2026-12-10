@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS subcategories (
     updated_at TIMESTAMP NULL,
     PRIMARY KEY (id),
     UNIQUE KEY subcategories_category_id_subcategory_name_unique (category_id, subcategory_name),
+    UNIQUE KEY subcategories_id_category_id_unique (id, category_id),
     CONSTRAINT subcategories_category_id_foreign FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -169,6 +170,7 @@ CREATE TABLE IF NOT EXISTS listings (
     CONSTRAINT listings_seller_id_foreign FOREIGN KEY (seller_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT listings_category_id_foreign FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE RESTRICT,
     CONSTRAINT listings_subcategory_id_foreign FOREIGN KEY (subcategory_id) REFERENCES subcategories (id) ON DELETE RESTRICT,
+    CONSTRAINT listings_subcategory_category_foreign FOREIGN KEY (subcategory_id, category_id) REFERENCES subcategories (id, category_id) ON DELETE RESTRICT,
     CONSTRAINT listings_admin_moderated_by_foreign FOREIGN KEY (admin_moderated_by) REFERENCES admins (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

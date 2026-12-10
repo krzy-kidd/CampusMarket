@@ -46,6 +46,15 @@ class PublicUserController extends Controller
             'cancelled_seller_user_id' => $user->id,
         ])[0];
         $viewer = $request->user();
+        if ($viewer !== null && (int) $viewer->id !== (int) $user->id) {
+            $relationshipBlocked = (bool) SqlFile::select('users/is_blocked_by_viewer_or_target', [
+                'viewer_blocker_id' => $viewer->id,
+                'target_user_id' => $user->id,
+                'target_blocker_id' => $user->id,
+                'viewer_blocked_id' => $viewer->id,
+            ])[0]->is_blocked;
+            abort_if($relationshipBlocked, 404);
+        }
         $canReport = $viewer !== null
             && $viewer->account_status === 'active'
             && (int) $viewer->id !== (int) $user->id
@@ -72,17 +81,6 @@ class PublicUserController extends Controller
             ->limit(50);
         if (! $isVerified) {
             $listingsQuery->whereRaw('1 = 0');
-        }
-        if ($viewer !== null && (int) $viewer->id !== (int) $user->id) {
-            $relationshipBlocked = (bool) SqlFile::select('users/is_blocked_by_viewer_or_target', [
-                'viewer_blocker_id' => $viewer->id,
-                'target_user_id' => $user->id,
-                'target_blocker_id' => $user->id,
-                'viewer_blocked_id' => $viewer->id,
-            ])[0]->is_blocked;
-            if ($relationshipBlocked) {
-                $listingsQuery->whereRaw('1 = 0');
-            }
         }
         $listings = $listingsQuery->get()
             ->map(fn ($listing): array => [

@@ -8,6 +8,7 @@ use App\Models\Report;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\AdminNotifier;
+use App\Support\UploadedImageGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,7 @@ class ReportController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->account_status === 'active', 403, 'Your account is not active.');
+        abort_if(! $user->hasVerifiedEmail(), 403, 'Verify your WMSU email address before submitting reports.');
 
         if (is_string($request->input('description'))) {
             $request->merge(['description' => trim($request->input('description'))]);
@@ -56,6 +58,9 @@ class ReportController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'evidence' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
         ]);
+        if (isset($validated['evidence']) && $validated['evidence'] !== null) {
+            UploadedImageGuard::ensureWithinPixelLimits($validated['evidence'], 'evidence');
+        }
         if (filled($validated['transaction_id'] ?? null)) {
             throw ValidationException::withMessages([
                 'transaction_id' => ['Submit transaction disputes through the transaction dispute action so the transaction can be paused for review.'],

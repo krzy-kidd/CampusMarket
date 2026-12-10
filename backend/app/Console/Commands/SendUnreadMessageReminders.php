@@ -25,6 +25,10 @@ class SendUnreadMessageReminders extends Command
             'seller_unread_cutoff' => $unreadCutoff,
             'cooldown_cutoff' => $cooldownCutoff,
         ]);
+        $recipientsById = User::query()
+            ->whereIn('id', array_map(fn (object $candidate): int => (int) $candidate->user_id, $candidates))
+            ->get()
+            ->keyBy('id');
         $reminderCount = 0;
 
         foreach ($candidates as $candidate) {
@@ -63,7 +67,7 @@ class SendUnreadMessageReminders extends Command
                 continue;
             }
 
-            $recipient = User::query()->find($candidate->user_id);
+            $recipient = $recipientsById->get((int) $candidate->user_id);
             if ($recipient?->hasVerifiedEmail() && $recipient->wantsNotification('email_unread_message_reminders')) {
                 try {
                     $recipient->notify(new UnreadMessageReminderEmail(

@@ -1,0 +1,18 @@
+.bento-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+.bento-card {
+  grid-column: span var(--bento-span, 12);
+  grid-row: span var(--bento-row-span, 1);
+  min-width: 0;
+  position: relative;
+}
+
+@media (max-width: 860px) {
+  .bento-card {
+    grid-column: span 12;
+  }
+}

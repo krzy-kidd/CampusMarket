@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Verification;
 use App\Models\VerificationAttempt;
 use App\Support\AdminNotifier;
+use App\Support\UploadedImageGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,7 @@ class VerificationController extends Controller
             ->whereHas('verification', fn ($query) => $query->where('user_id', $request->user()->id))
             ->with('verification.academicYear:id,academic_year')
             ->orderByDesc('created_at')
+            ->take(50)
             ->get(['id', 'verification_id', 'attempt_number', 'submission_status', 'admin_notes', 'reviewed_at', 'created_at']);
 
         return response()->json([
@@ -90,6 +92,7 @@ class VerificationController extends Controller
         ]);
 
         $file = $validated['cor'];
+        UploadedImageGuard::ensureWithinPixelLimits($file, 'cor');
         $path = $file->store('cor/'.$request->user()->id, 'local');
 
         if (! $path) {

@@ -180,4 +180,20 @@ class AccountSettingsTest extends TestCase
         $this->assertDatabaseMissing('sessions', ['id' => 'other-session']);
         $this->assertNotSame($originalToken, $user->fresh()->remember_token);
     }
+
+    public function test_rate_limit_buckets_are_isolated_between_routes(): void
+    {
+        $user = User::factory()->create();
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->actingAs($user)->postJson('/api/auth/reports', [])->assertUnprocessable();
+        }
+
+        $this->actingAs($user)->postJson('/api/auth/password', [
+            'current_password' => 'not-the-password',
+            'password' => 'NewPassword123',
+            'password_confirmation' => 'NewPassword123',
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'The current password is incorrect.');
+    }
 }

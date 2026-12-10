@@ -1,15 +1,22 @@
 import { useState } from 'react'
 import api from '../../lib/api.js'
+import { getErrorMessage } from '../../lib/http.js'
 
 export function ReviewModeration({ records, busy, onUpdate }) {
   const [historyByReview, setHistoryByReview] = useState({})
+  const [historyErrorByReview, setHistoryErrorByReview] = useState({})
+  const [loadingHistoryId, setLoadingHistoryId] = useState(null)
 
   async function showHistory(reviewId) {
+    setLoadingHistoryId(reviewId)
+    setHistoryErrorByReview((current) => ({ ...current, [reviewId]: '' }))
     try {
       const { data } = await api.get(`/api/auth/admin/reviews/${reviewId}/history`)
       setHistoryByReview((current) => ({ ...current, [reviewId]: data.history }))
-    } catch {
-      setHistoryByReview((current) => ({ ...current, [reviewId]: [] }))
+    } catch (requestError) {
+      setHistoryErrorByReview((current) => ({ ...current, [reviewId]: getErrorMessage(requestError) }))
+    } finally {
+      setLoadingHistoryId(null)
     }
   }
 
@@ -34,8 +41,11 @@ export function ReviewModeration({ records, busy, onUpdate }) {
               {review.moderation_status !== 'hidden' && review.moderation_status !== 'removed' && <button type="button" disabled={busy} onClick={() => moderate(review, 'hidden')}>Hide</button>}
               {review.moderation_status !== 'removed' && <button type="button" className="danger-button" disabled={busy} onClick={() => moderate(review, 'removed')}>Remove</button>}
               {review.moderation_status !== 'visible' && <button type="button" disabled={busy} onClick={() => moderate(review, 'restored')}>Restore</button>}
-              <button type="button" onClick={() => showHistory(review.id)}>View history</button>
+              <button type="button" disabled={busy || loadingHistoryId === review.id} onClick={() => showHistory(review.id)}>
+                {loadingHistoryId === review.id ? 'Loading history…' : 'View history'}
+              </button>
             </div>
+            {historyErrorByReview[review.id] && <p className="form-error" role="alert">{historyErrorByReview[review.id]}</p>}
             {historyByReview[review.id]?.map((entry, index) => (
               <p key={`${entry.created_at}-${index}`}>{entry.action} by {entry.admin_first_name} {entry.admin_last_name}: {entry.reason}</p>
             ))}

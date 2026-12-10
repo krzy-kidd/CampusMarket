@@ -502,9 +502,10 @@ class TransactionCoordinationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('pagination.total', 0);
         $this->getJson('/api/listings/'.$listing->id)->assertNotFound();
-        $this->actingAs($seller)->getJson('/api/auth/listings')
+        $mineResponse = $this->actingAs($seller)->getJson('/api/auth/listings')
             ->assertOk()
             ->assertJsonPath('listings.0.listing_status', 'sold');
+        $this->assertNotNull($mineResponse->json('listings.0.sold_until'));
 
         $secondListing = $this->createListing($seller);
         $secondConversation = $this->createConversation($buyer, $seller, $secondListing);

@@ -34,6 +34,26 @@ class AuthenticationAndVerificationTest extends TestCase
             ->assertJsonPath('message', 'Unauthenticated.');
     }
 
+    public function test_login_and_registration_do_not_fail_without_a_session_store(): void
+    {
+        Notification::fake();
+        User::factory()->create(['email' => 'sessionless@wmsu.edu.ph']);
+
+        // A non-stateful origin gets no session middleware (Sanctum only adds
+        // it for configured stateful domains), so session() must be guarded.
+        $this->withHeader('Origin', 'http://127.0.0.1:9999');
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'sessionless@wmsu.edu.ph',
+            'password' => 'password',
+        ])->assertOk()
+            ->assertJsonPath('user.email', 'sessionless@wmsu.edu.ph');
+
+        $this->postJson('/api/auth/register', $this->registrationData('sessionless-register@wmsu.edu.ph'))
+            ->assertCreated()
+            ->assertJsonPath('user.email', 'sessionless-register@wmsu.edu.ph');
+    }
+
     public function test_authenticated_user_payload_includes_the_registration_details_for_account_view(): void
     {
         $user = User::factory()->create([

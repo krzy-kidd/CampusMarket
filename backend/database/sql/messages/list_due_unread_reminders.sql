@@ -49,4 +49,5 @@ WHERE NOT EXISTS (
       AND recent_reminder.sent_at >= :cooldown_cutoff
   )
   AND latest_message.sent_at <= due.unread_cutoff
-ORDER BY latest_message.sent_at, latest_message.id;
+ORDER BY latest_message.sent_at, latest_message.id
+LIMIT 500;

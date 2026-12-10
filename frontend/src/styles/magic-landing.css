@@ -1,0 +1,274 @@
+/* Magic UI / Aceternity-inspired landing layers.
+   Scoped to landing-only classes so the rest of the app is untouched. */
+
+/* Hero dot grid sits behind the Aurora canvas and the hero copy. */
+.landing-hero .landing-hero-dots {
+  color: rgb(122 28 46 / 34%);
+  opacity: 0.5;
+  z-index: 0;
+  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 32% 42%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 72% 68% at 32% 42%, #000 0%, transparent 78%);
+}
+
+.landing-hero .landing-hero-copy h1 .animated-gradient-text {
+  background-image: linear-gradient(
+    110deg,
+    #7a1c2e 0%,
+    #b5203a 22%,
+    #d9822b 40%,
+    #7a1c2e 55%,
+    #c6283d 78%,
+    #7a1c2e 100%
+  );
+  display: inline;
+}
+
+/* Typographic polish: balanced short headings, prettier long display text. */
+.landing-home .landing-hero-copy h1 {
+  text-wrap: pretty;
+}
+
+.landing-home .landing-section-heading h2,
+.landing-home .landing-safety h2,
+.landing-home .landing-rules h2 {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero .landing-hero-dots {
+    opacity: 0.3;
+  }
+}
+
+/* Full-bleed marquee band between the hero and the highlights. */
+.landing-marquee-band {
+  background: var(--landing-primary, #7a1c2e);
+  border-bottom: 1px solid #5e1422;
+  border-top: 1px solid #5e1422;
+  color: #f7dce2;
+  padding: 0.85rem 0;
+}
+
+.landing-marquee-item {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.8rem;
+  font-weight: 650;
+  gap: 1.5rem;
+  letter-spacing: 0.05em;
+  padding-right: 1.5rem;
+  white-space: nowrap;
+}
+
+.landing-marquee-star {
+  color: #ffda58;
+  font-size: 0.75rem;
+}
+
+/* Asymmetric bento layout for the three onboarding steps. */
+.landing-steps-bento {
+  margin-top: 0.5rem;
+}
+
+.landing-steps-bento .landing-step {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.landing-steps-bento .landing-step h3 {
+  margin-top: 0;
+}
+
+.landing-steps-bento .landing-step--feature {
+  background: linear-gradient(155deg, #fff 0%, #fdf0f3 52%, #fbe6eb 100%);
+}
+
+.landing-steps-bento .landing-step--feature > span:not(.border-beam) {
+  background: var(--landing-primary, #7a1c2e);
+  color: #fff;
+}
+
+@media (max-width: 860px) {
+  .landing-marquee-item {
+    font-size: 0.74rem;
+  }
+
+  /* Touch targets: keep header and text links at least 44px tall. */
+  .landing-header a,
+  .landing-header button,
+  .landing-text-link {
+    align-items: center;
+    display: inline-flex;
+    min-height: 2.75rem;
+  }
+}
+
+/* Hero entrance animation is authored in neo-brutalism.css
+   (.landing-home .landing-hero-copy > *), which out-specifies this file. */
+
+/* Floating trust chips over the campus photo. */
+.landing-chip {
+  align-items: center;
+  animation: landing-chip-float 5s ease-in-out infinite alternate;
+  background: rgb(255 255 255 / 94%);
+  border: 1px solid #ead8dc;
+  border-radius: 999px;
+  box-shadow: 0 10px 24px rgb(94 20 34 / 16%);
+  color: var(--landing-primary, #7a1c2e);
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  gap: 0.35rem;
+  padding: 0.45rem 0.8rem;
+  position: absolute;
+  z-index: 2;
+}
+
+.landing-chip svg {
+  flex: none;
+  height: 0.9rem;
+  width: 0.9rem;
+}
+
+.landing-chip--verified {
+  left: 1rem;
+  top: 1rem;
+}
+
+.landing-chip--price {
+  animation-delay: -2.5s;
+  bottom: 1rem;
+  right: 1rem;
+}
+
+@keyframes landing-chip-float {
+  from {
+    transform: translateY(-3px);
+  }
+
+  to {
+    transform: translateY(4px);
+  }
+}
+
+@media (max-width: 560px) {
+  .landing-chip--price {
+    display: none;
+  }
+}
+
+/* Marquee star gently turns. */
+.landing-marquee-star {
+  animation: landing-star-spin 7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes landing-star-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Shine sweep across the hero actions on hover/focus. */
+.landing-actions .ui-button {
+  overflow: hidden;
+  position: relative;
+}
+
+.landing-actions .ui-button::after {
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 45%) 50%, transparent 65%);
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+}
+
+.landing-actions .ui-button:hover::after,
+.landing-actions .ui-button:focus-visible::after {
+  transform: translateX(120%);
+}
+
+/* React Bits: Rotating Text accent in the hero paragraph. */
+.landing-hero-copy .rotating-text__word {
+  color: #a71930;
+  font-weight: 700;
+}
+
+/* React Bits: Noise grain over the safety section (content stays above). */
+.landing-safety {
+  overflow: hidden;
+  position: relative;
+}
+
+.landing-safety .landing-safety-noise {
+  z-index: 0;
+}
+
+.landing-safety .landing-safety-inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* Quiet hover lifts on cards, categories, and safety points. */
+.landing-step {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.landing-step:hover {
+  box-shadow: 0 14px 28px rgb(94 20 34 / 12%);
+  transform: translateY(-3px);
+}
+
+.landing-category {
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.landing-category:hover {
+  transform: translateY(-2px);
+}
+
+.landing-safety-points li {
+  transition: transform 0.18s ease;
+}
+
+.landing-safety-points li:hover {
+  transform: translateX(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero-copy > *,
+  .landing-campus-visual,
+  .landing-chip,
+  .landing-marquee-star {
+    animation: none;
+  }
+
+  .landing-actions .ui-button::after {
+    display: none;
+  }
+
+  .landing-step,
+  .landing-category,
+  .landing-safety-points li {
+    transition: none;
+  }
+
+  .landing-step:hover,
+  .landing-category:hover,
+  .landing-safety-points li:hover {
+    transform: none;
+  }
+}
+
+/* Placed after the base chip rules so it wins at tablet/mobile widths:
+   the photo caption owns the bottom edge of the visual. */
+@media (max-width: 860px) {
+  .landing-chip--price {
+    bottom: auto;
+    top: 1rem;
+  }
+}

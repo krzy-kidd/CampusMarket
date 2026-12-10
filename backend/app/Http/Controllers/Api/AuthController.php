@@ -72,7 +72,9 @@ class AuthController extends Controller
         $user = User::create($validated);
 
         Auth::guard('web')->login($user);
-        $request->session()->regenerate();
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
         $verificationEmailSent = false;
         if ($this->emailDeliveryConfigured()) {
             try {
@@ -139,9 +141,12 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $request->session()->regenerate();
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         if ($user->single_device_session
+            && $request->hasSession()
             && config('session.driver') === 'database'
             && UserSessions::activeOthers($user, $request->session()->getId())->isNotEmpty()) {
             Auth::guard('web')->logoutCurrentDevice();
@@ -198,10 +203,18 @@ class AuthController extends Controller
             ], 422);
         }
 
+        $currentUser = $request->user();
+        $courseTrack = WmsuAcademicCatalog::durationTrackForCourse(
+            WmsuAcademicCatalog::levelForCourse($currentUser->college, $currentUser->course) ?? '',
+            (string) $currentUser->college,
+            (string) $currentUser->course,
+        );
+        $trackYearLevels = WmsuAcademicCatalog::undergraduateYearLevels($courseTrack);
+
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'year_level' => ['nullable', 'string', Rule::in(['First year', 'Second year', 'Third year', 'Fourth year', 'Fifth year'])],
+            'year_level' => ['nullable', 'string', Rule::in($trackYearLevels !== [] ? $trackYearLevels : ['First year', 'Second year', 'Third year', 'Fourth year', 'Fifth year'])],
             'section' => ['nullable', 'string', 'max:50'],
         ]);
 
@@ -337,7 +350,12 @@ class AuthController extends Controller
         $validated = $request->validate(['email' => ['required', 'email']]);
         $validated['email'] = Str::lower(trim($validated['email']));
 
-        $status = Password::sendResetLink($validated);
+        try {
+            $status = Password::sendResetLink($validated);
+        } catch (Throwable $exception) {
+            report($exception);
+            $status = null;
+        }
 
         if ($status !== Password::RESET_LINK_SENT) {
             Log::warning('Password reset link was not sent.', ['status' => $status]);

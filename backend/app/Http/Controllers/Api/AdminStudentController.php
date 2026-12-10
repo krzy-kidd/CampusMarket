@@ -67,7 +67,7 @@ class AdminStudentController extends Controller
         [$user, $cancelledTransactions, $reviewTransactions, $createdDisputeForReview] = DB::transaction(function () use ($request, $user, $validated): array {
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             abort_if($user->admin()->exists(), 409, 'Admin accounts cannot be changed through student management.');
-            $user->update($validated);
+            $user->forceFill($validated)->save();
 
             $cancelledTransactions = 0;
             $reviewTransactions = 0;
@@ -81,6 +81,9 @@ class AdminStudentController extends Controller
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();
+                $listingTitles = Listing::query()
+                    ->whereIn('id', $transactions->pluck('listing_id')->unique()->all())
+                    ->pluck('title', 'id');
 
                 foreach ($transactions as $transaction) {
                     if ($transaction->transaction_status === 'disputed') {
@@ -119,7 +122,7 @@ class AdminStudentController extends Controller
 
                         $createdDisputeForReview = true;
                         $reviewTransactions++;
-                        $listingTitle = $transaction->listing()->value('title');
+                        $listingTitle = $listingTitles[$transaction->listing_id] ?? '';
                         foreach (array_unique([$transaction->buyer_id, $transaction->seller_id]) as $participantId) {
                             SqlFile::execute('notifications/insert', [
                                 'user_id' => $participantId,
@@ -155,7 +158,7 @@ class AdminStudentController extends Controller
                         'created_at' => now(),
                     ]);
 
-                    $listingTitle = $transaction->listing()->value('title');
+                    $listingTitle = $listingTitles[$transaction->listing_id] ?? '';
                     foreach (array_unique([$transaction->buyer_id, $transaction->seller_id]) as $participantId) {
                         SqlFile::execute('notifications/insert', [
                             'user_id' => $participantId,

@@ -1,0 +1,28 @@
+.rotating-text {
+  display: inline-block;
+  min-width: 2ch;
+}
+
+.rotating-text__word {
+  animation: rotating-text-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  display: inline-block;
+  will-change: opacity, transform;
+}
+
+@keyframes rotating-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(55%) rotateX(55deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotating-text__word {
+    animation: none;
+  }
+}

@@ -33,4 +33,5 @@ WHERE favorite.user_id = :user_id
          OR (user_block.blocker_id = seller.id
              AND user_block.blocked_user_id = :seller_blocker_id)
   )
-ORDER BY favorite.created_at DESC, favorite.listing_id DESC;
+ORDER BY favorite.created_at DESC, favorite.listing_id DESC
+LIMIT 500;

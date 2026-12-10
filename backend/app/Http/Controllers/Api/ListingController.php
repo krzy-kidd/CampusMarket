@@ -131,7 +131,7 @@ class ListingController extends Controller
             'max_price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'condition_rating' => ['nullable', 'integer', 'between:1,4'],
             'sort' => ['nullable', Rule::in(['newest', 'price_asc', 'price_desc'])],
-            'page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:10000'],
         ]);
 
         if (
@@ -288,6 +288,10 @@ class ListingController extends Controller
     public function mine(Request $request): JsonResponse
     {
         $listings = $request->user()->listings()
+            ->withMax([
+                'transactions as sold_at' => fn ($query) => $query
+                    ->where('transaction_status', 'completed'),
+            ], 'completed_at')
             ->with([
                 'category:id,category_name',
                 'subcategory:id,category_id,subcategory_name',
@@ -295,6 +299,7 @@ class ListingController extends Controller
                 'images' => fn ($query) => $query->orderBy('position')->limit(1),
             ])
             ->orderByDesc('created_at')
+            ->take(500)
             ->get();
         $listingsById = $listings->keyBy(fn (Listing $listing): int => (int) $listing->id);
 
@@ -315,6 +320,9 @@ class ListingController extends Controller
     public function mineShow(Request $request, Listing $listing): JsonResponse
     {
         abort_unless($listing->seller_id === $request->user()->id, 403);
+        $listing->setAttribute('sold_at', $listing->transactions()
+            ->where('transaction_status', 'completed')
+            ->max('completed_at'));
         $listing->load([
             'category:id,category_name',
             'subcategory:id,category_id,subcategory_name',

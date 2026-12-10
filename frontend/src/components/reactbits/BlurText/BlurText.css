@@ -1,0 +1,27 @@
+.blur-text__unit {
+  display: inline-block;
+  filter: blur(6px);
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    filter 0.6s ease,
+    opacity 0.6s ease,
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: filter, opacity, transform;
+}
+
+.blur-text.is-visible .blur-text__unit {
+  filter: blur(0);
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur-text__unit {
+    filter: none;
+    opacity: 1;
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+}
